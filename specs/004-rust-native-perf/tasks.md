@@ -1,6 +1,6 @@
 # Tasks: Rust Native Performance Extensions (PyO3 + Maturin)
 
-**Branch**: `feat/003-rust-native-perf` | **Spec**: [specs/004-rust-native-perf/spec.md](./specs/004-rust-native-perf/spec.md)
+**Branch**: `feat/003-rust-native-perf` | **Spec**: [specs/004-rust-native-perf/spec.md](./spec.md)
 
 ## Tasks
 
