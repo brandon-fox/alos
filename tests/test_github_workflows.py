@@ -188,7 +188,8 @@ def test_vetted_automerge_signed_rebase_and_autofix_consolidation() -> None:
     assert "signed_pr_rebase.py" not in auto_merge
     auto_rebase = yaml.safe_load((WORKFLOWS_DIR / "auto-rebase.yml").read_text(encoding="utf-8"))
     rebase_job = auto_rebase["jobs"]["rebase"]
-    assert rebase_job["uses"].startswith("brandon-fox/brandon-fox.github.io/.github/workflows/signed-rebase.yml@")
+    shared = "brandon-fox/brandon-fox.github.io/.github/workflows/signed-rebase.yml@"
+    assert rebase_job["uses"].startswith(shared)
     assert rebase_job["with"]["ci-workflows"] == "quality-gate.yml"
     assert "PR_QUEUE_TOKEN" in auto_merge and "'ready'" in auto_merge and "pr.draft" in auto_merge
     assert "ci-merge-gate" in auto_merge and "gatePassed" in auto_merge
