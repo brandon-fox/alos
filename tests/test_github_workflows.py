@@ -178,14 +178,18 @@ def test_coverage_floor_is_enforced() -> None:
 
 @pytest.mark.meta
 def test_vetted_automerge_signed_rebase_and_autofix_consolidation() -> None:
-    """Spec 033 & Spec 038 FR-005: Vetted draft promotion, non-owner review gate, and rebase."""
+    """Spec 038 FR-005: Vetted draft promotion, non-owner review gate, and shared signed rebase."""
     auto_merge = (WORKFLOWS_DIR / "auto-merge.yml").read_text(encoding="utf-8")
     parsed = yaml.safe_load(auto_merge)
     triggers = parsed.get("on", parsed.get(True, {}))
     assert {"push", "pull_request", "workflow_run", "schedule"} <= set(triggers)
     assert "check_run" not in triggers, "check_run cascade storm must remain retired"
-    assert "signed_pr_rebase.py" in auto_merge
-    assert "./.github/actions/setup-git-signing" in auto_merge
+    # Rebasing lives in auto-rebase.yml (shared signed rebase), not here.
+    assert "signed_pr_rebase.py" not in auto_merge
+    auto_rebase = yaml.safe_load((WORKFLOWS_DIR / "auto-rebase.yml").read_text(encoding="utf-8"))
+    rebase_job = auto_rebase["jobs"]["rebase"]
+    assert rebase_job["uses"].startswith("brandon-fox/brandon-fox.github.io/.github/workflows/signed-rebase.yml@")
+    assert rebase_job["with"]["ci-workflows"] == "quality-gate.yml"
     assert "PR_QUEUE_TOKEN" in auto_merge and "'ready'" in auto_merge and "pr.draft" in auto_merge
     assert "ci-merge-gate" in auto_merge and "gatePassed" in auto_merge
     assert "APPROVED" in auto_merge and "brandon-fox" in auto_merge

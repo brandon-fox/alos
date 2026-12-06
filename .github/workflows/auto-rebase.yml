@@ -1,0 +1,43 @@
+name: Auto Rebase
+
+# Keeps open PRs rebased onto main with commits GitHub verifies.
+# The logic lives in one reusable workflow; this file only calls it.
+# Decision: https://github.com/brandon-fox/brandon-fox.github.io/blob/main/docs/decisions/0001-signed-auto-rebase.md
+# Stage 1 uses the built-in token and dispatches the CI workflows below.
+# Setting REBASE_APP_ID and REBASE_APP_PRIVATE_KEY switches to the App, no code change.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Nightly sweep catches anything a push-triggered run missed.
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+    inputs:
+      pr-numbers:
+        description: Only rebase these PRs (comma or space separated). Empty means all.
+        required: false
+        default: ''
+
+concurrency:
+  group: auto-rebase
+  # Queue instead of cancel, so a half-finished rebase is never cut off.
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  rebase:
+    permissions:
+      actions: write
+      contents: write
+      issues: write
+      pull-requests: write
+    uses: brandon-fox/brandon-fox.github.io/.github/workflows/signed-rebase.yml@4f301d85609dda34697df056bea81be035415d7b # main
+    with:
+      ci-workflows: 'quality-gate.yml'
+      pr-numbers: ${{ inputs.pr-numbers || '' }}
+      app-id: ${{ vars.REBASE_APP_ID || '' }}
+    secrets:
+      app-private-key: ${{ secrets.REBASE_APP_PRIVATE_KEY }}
