@@ -1,6 +1,7 @@
-# Vetted Draft Promotion, Non-Human Approval Gate, Signed Rebase Queue & CI Auto-Fix (Spec 038 FR-005, Spec 033)
+# Vetted Draft Promotion, Non-Human Approval Gate & CI Auto-Fix (Spec 038 FR-005)
 # Replaces check_run storms with workflow_run("Quality Gate"), promotes drafts ONLY after ci-merge-gate passes,
-# enforces >=1 approval on non-owner PRs, and dispatches Quality Gate after GITHUB_TOKEN rebases.
+# and enforces >=1 approval on non-owner PRs.
+# Rebasing moved to auto-rebase.yml (shared signed rebase; supersedes Spec 033's signed_pr_rebase jobs).
 
 name: Auto Merge
 
@@ -95,81 +96,17 @@ jobs:
               await exec.exec('gh', ['pr', 'merge', String(prNumber), ...mode, '--squash', '--delete-branch', '--repo', repoSlug], { ignoreReturnCode: true });
             }
 
-  signed-rebase-on-update:
-    name: Signed Rebase on PR Update
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      actions: write
-      contents: write
-      issues: write
-      pull-requests: write
-    if: >-
-      github.event_name == 'pull_request' &&
-      contains(fromJSON('["opened","reopened","synchronize","ready_for_review"]'), github.event.action) &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.base.ref == 'main' &&
-      !contains(github.event.pull_request.labels.*.name, 'wip') &&
-      !contains(github.event.pull_request.labels.*.name, 'do-not-merge') &&
-      !contains(github.event.pull_request.labels.*.name, 'stacked')
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          token: ${{ secrets.PR_QUEUE_TOKEN || secrets.GITHUB_TOKEN }}
-      - id: signing
-        uses: ./.github/actions/setup-git-signing
-        with:
-          signing-key: ${{ secrets.COMMIT_SIGNING_KEY }}
-      - id: rebase
-        env:
-          GH_TOKEN: ${{ secrets.PR_QUEUE_TOKEN || secrets.GITHUB_TOKEN }}
-          BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
-          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
-          SIGNING_CONFIGURED: ${{ steps.signing.outputs.configured }}
-        run: |
-          python3 .github/scripts/signed_pr_rebase.py --mode single \
-            --base-branch "$BASE_BRANCH" \
-            --head-branch "$HEAD_BRANCH" \
-            --signing-configured "$SIGNING_CONFIGURED"
-      - name: Dispatch Quality Gate when rebased with fallback GITHUB_TOKEN
-        if: steps.rebase.outputs.status == 'rebased'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HAS_PAT: ${{ secrets.PR_QUEUE_TOKEN != '' }}
-          REBASED_BRANCH: ${{ steps.rebase.outputs.head_branch }}
-        run: |
-          if [ "$HAS_PAT" != "true" ] && [ -n "$REBASED_BRANCH" ]; then
-            gh workflow run quality-gate.yml --ref "$REBASED_BRANCH"
-          fi
-      - if: steps.rebase.outputs.status == 'conflict'
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v7.0.1
-        env:
-          BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
-        with:
-          script: |
-            const tag = '<!-- auto-rebase-conflict-comment -->';
-            const body = `${tag}\n⚠️ **Automatic Signed Rebase Paused**: Merge conflicts with \`${process.env.BASE_BRANCH}\`. Resolve locally with signed commits and push.`;
-            const comments = await github.paginate(github.rest.issues.listComments, {
-              owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number, per_page: 100,
-            });
-            const existing = comments.find(c => c.body && c.body.includes(tag));
-            if (existing) await github.rest.issues.updateComment({ owner: context.repo.owner, repo: context.repo.repo, comment_id: existing.id, body });
-            else await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number, body });
-
-  rebase-queue:
-    name: Signed Rebase Queue & Sweep
+  sweep:
+    name: Draft Promotion & Auto-Merge Sweep
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
-      actions: write
       checks: read
       contents: write
       pull-requests: write
-    if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     steps:
       - name: Sweep open PRs for vetted draft promotion and auto-merge
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v7.0.1
         env:
           GH_TOKEN: ${{ secrets.PR_QUEUE_TOKEN || secrets.GITHUB_TOKEN }}
@@ -203,30 +140,6 @@ jobs:
                 await exec.exec('gh', ['pr', 'merge', String(pr.number), '--auto', '--squash', '--delete-branch', '--repo', repoSlug], { ignoreReturnCode: true });
               }
             }
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          token: ${{ secrets.PR_QUEUE_TOKEN || secrets.GITHUB_TOKEN }}
-      - id: signing
-        uses: ./.github/actions/setup-git-signing
-        with:
-          signing-key: ${{ secrets.COMMIT_SIGNING_KEY }}
-      - id: queue_rebase
-        env:
-          GH_TOKEN: ${{ secrets.PR_QUEUE_TOKEN || secrets.GITHUB_TOKEN }}
-          SIGNING_CONFIGURED: ${{ steps.signing.outputs.configured }}
-        run: |
-          python3 .github/scripts/signed_pr_rebase.py --mode queue --base-branch main --signing-configured "$SIGNING_CONFIGURED"
-      - name: Dispatch Quality Gate when queue-rebased with fallback GITHUB_TOKEN
-        if: steps.queue_rebase.outputs.status == 'rebased'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HAS_PAT: ${{ secrets.PR_QUEUE_TOKEN != '' }}
-          REBASED_BRANCH: ${{ steps.queue_rebase.outputs.head_branch }}
-        run: |
-          if [ "$HAS_PAT" != "true" ] && [ -n "$REBASED_BRANCH" ]; then
-            gh workflow run quality-gate.yml --ref "$REBASED_BRANCH"
-          fi
 
   autofix:
     if: >-
