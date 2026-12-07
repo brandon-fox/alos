@@ -126,7 +126,7 @@ jobs:
             }
 
       - name: Lint GitHub Actions workflows (actionlint)
-        uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7 # v2.2.0
+        uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
         with:
           files: |
             .github/workflows/quality-gate.yml
@@ -424,7 +424,7 @@ jobs:
           uv pip install "$WHEEL_FILE"
           uv run python scripts/run_pytest_clean.py tests/test_rust_native_bridge.py tests/test_rust_native_parity.py tests/test_fuzz_properties.py
       - name: Install precompiled cargo-mutants and cargo-nextest
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-mutants,cargo-nextest
       - name: Run cargo-mutants
