@@ -2,7 +2,7 @@
 # Spec: specs/034-portable-production-runtime/spec.md & specs/038-enterprise-cicd-pipeline/spec.md (FR-009)
 FROM ghcr.io/astral-sh/uv:0.13 AS uv-bin
 
-FROM python:3.12-slim AS builder
+FROM python:3.13-slim AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -19,7 +19,7 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY alos/ alos/
 RUN uv sync --frozen --no-dev --no-editable
 
-FROM python:3.12-slim AS runtime
+FROM python:3.13-slim AS runtime
 
 LABEL org.opencontainers.image.title="alos" \
       org.opencontainers.image.description="Local Autonomous Life Operating System (ALOS)" \
