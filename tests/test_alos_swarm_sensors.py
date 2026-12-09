@@ -3,21 +3,8 @@
 These stubs were created by the coverage gap analyzer.
 Fill in the test implementations to improve coverage.
 """
-import pytest
 
-from alos.swarm.sensors import (
-    query_win32_idle_seconds,
-    query_win32_d3d_fullscreen,
-    query_win32_free_commit_mb,
-    query_ollama_vram_mb,
-    read_cpu_temp_file,
-    TelemetrySnapshot,
-    SensorProvider,
-    NvmlProbe,
-    WindowsNativeSensor,
-    ScriptedSensor,
-    FaultOverlaySensor,
-)
+import pytest
 
 
 class TestQueryWin32IdleSeconds:
