@@ -47,7 +47,7 @@ def test_mcp_n8n_mock_and_ollama_adapters() -> None:
     assert "hi" in bot.generate("hi")["response"]
     assert "yo" in bot.chat([{"role": "user", "content": "yo"}])["message"]["content"]
     with pytest.raises(ValueError, match="http"):
-        llm_mod.OllamaLLMAdapter(base_url="file:///x")
+        llm_mod.OllamaLLMAdapter(base_url="file:///x")  # hygiene: allow
     with pytest.raises(ValueError, match="http"):
         ig.N8nHttpAdapter(base_url="ftp://x")
 
