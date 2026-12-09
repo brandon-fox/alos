@@ -312,7 +312,7 @@ def test_evaluator_approval_flag_and_dispatcher_error_paths(
     ev = EvaluatorNode(context=None)
     low_res = ev.evaluate_action(WebSearchQuery(query="weather"))
     assert low_res.risk_level == RiskLevel.LOW and low_res.requires_approval is False
-    high_res = ev.evaluate_action(EmailDraft(to_email="a@b.com", subject="s", body="b"))
+    high_res = ev.evaluate_action(EmailDraft(to_email="user@example.com", subject="s", body="b"))
     assert high_res.risk_level == RiskLevel.HIGH and high_res.requires_approval is True
 
     # Dispatcher busy gate & missing manifest error
