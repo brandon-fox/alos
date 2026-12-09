@@ -66,6 +66,6 @@ def test_alex_persona_graph_memory_self_correction(tmp_path):
     assert evaluator.classify_risk(medium_action) == RiskLevel.MEDIUM
 
     high_action = EmailDraft(
-        to_email="travel@agent.com", subject="Draft SFO Trip", body="Draft itinerary"
+        to_email="travel@example.com", subject="Draft SFO Trip", body="Draft itinerary"
     )
     assert evaluator.classify_risk(high_action) == RiskLevel.HIGH
