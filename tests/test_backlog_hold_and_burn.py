@@ -177,7 +177,7 @@ def test_artifact_burn_and_worktree_creation(
     repo_dir.mkdir()
     for cmd in (
         ("init", "-b", "main"),
-        ("config", "user.email", "t@e.com"),
+        ("config", "user.email", "tester@example.com"),
         ("config", "user.name", "Tester"),
         ("config", "commit.gpgsign", "false"),
     ):
