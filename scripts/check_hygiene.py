@@ -17,6 +17,9 @@ ALLOWED_HOME_USERS: frozenset[str] = frozenset(
 )
 ALLOWED_PLACEHOLDER_USERS: frozenset[str] = frozenset({"user", "<user>", "username"})
 ALLOWED_EMAIL_EXACT: frozenset[str] = frozenset({"noreply@github.com", "noreply@anthropic.com"})
+ALLOWED_DECORATOR_DOMAINS: frozenset[str] = frozenset(
+    {"icontract.ensure", "icontract.require", "icontract.invariant"}
+)
 ALLOWED_EMAIL_SUFFIXES: tuple[str, ...] = (
     "@users.noreply.github.com",
     "@example.com",
@@ -26,7 +29,7 @@ ALLOWED_EMAIL_SUFFIXES: tuple[str, ...] = (
 
 RE_UNIX_USERS = re.compile(r"/Users/([A-Za-z0-9._<>-]+)")
 RE_UNIX_HOME = re.compile(r"/home/([A-Za-z0-9._<>-]+)")
-RE_WIN_USERS = re.compile(r"[A-Za-z]:\\Users\\([A-Za-z0-9._<>-]+)")
+RE_WIN_USERS = re.compile(r"[A-Za-z]:\\{1,2}Users\\{1,2}([A-Za-z0-9._<>-]+)")
 RE_WSL_MNT = re.compile(r"/mnt/[a-z]/")
 RE_FILE_URI = re.compile(r"file:///")
 RE_HOSTNAME = re.compile(r"(?i)\bfoxgaming\b|\b[a-z0-9-]+\.local\b")
@@ -70,7 +73,7 @@ def _scan_line(rel: str, idx: int, line: str) -> list[str]:
         if (
             email in ALLOWED_EMAIL_EXACT
             or email.endswith(ALLOWED_EMAIL_SUFFIXES)
-            or domain.startswith(("icontract.", "pytest."))
+            or domain in ALLOWED_DECORATOR_DOMAINS
         ):
             continue
         findings.append(f"{rel}:{idx}: non-allowlisted email '{email}'")
