@@ -29,7 +29,7 @@ This feature introduces a high-performance Rust native extension (`crates/alos_n
 ## Project Structure
 
 ```text
-c:\Users\bfoxt\n8nSetup\
+<repo-root>/
 ├── crates/
 │   └── alos_native/
 │       ├── Cargo.toml
