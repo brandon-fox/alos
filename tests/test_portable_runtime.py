@@ -9,6 +9,7 @@ import json
 import os
 import threading
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -136,10 +137,17 @@ def test_daemon_stop_event_lock_contention_and_unified_cli(
     # Stop event wakes daemon cleanly and writes stopped health.json
     loop = _build_default_stack(db_url, mock_mode=True)
     stopper = threading.Event()
-    threading.Timer(0.05, stopper.set).start()
+
+    def run_then_stop(job: Any, client: Any, cancel: threading.Event) -> dict[str, Any]:
+        # Stop after the first job, not on a timer: a timer can fire before the first tick
+        # on a slow runner, and then no ledger row is ever written.
+        result = mock_prompt_executor(job, client, cancel)
+        stopper.set()
+        return result
+
     rc = _run_daemon(
         loop,
-        executor=mock_prompt_executor,
+        executor=run_then_stop,
         paths=paths,
         poll_s=5.0,
         ledger_interval_s=1.0,
