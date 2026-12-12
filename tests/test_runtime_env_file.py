@@ -58,6 +58,13 @@ def test_cli_loads_home_env_file(tmp_path: Path) -> None:
     assert RuntimePaths.resolve(home).env_file.exists()
 
 
-def test_env_template_uses_current_host_key() -> None:
-    assert "ALOS_OLLAMA_BASE_URL=" in DEFAULT_ENV_TEMPLATE
-    assert "ALOS_SWARM_OLLAMA" not in DEFAULT_ENV_TEMPLATE
+def test_env_template_does_not_shadow_container_host(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("ALOS_OLLAMA_BASE_URL", raising=False)
+    monkeypatch.setenv("ALOS_SWARM_OLLAMA", "http://host.docker.internal:11434")
+    env_file = tmp_path / "alos.env"
+    env_file.write_text(DEFAULT_ENV_TEMPLATE, encoding="utf-8")
+    load_env_file(env_file)
+    assert "ALOS_OLLAMA_BASE_URL" not in os.environ
+    assert "# ALOS_OLLAMA_BASE_URL=" in DEFAULT_ENV_TEMPLATE

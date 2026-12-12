@@ -42,7 +42,9 @@ DEFAULT_ENV_TEMPLATE = """# ALOS Portable Runtime Configuration
 # Override ALOS_QUEUE_DB_URL to switch from local SQLite to PostgreSQL:
 # ALOS_QUEUE_DB_URL=postgresql+psycopg://postgres:postgres@localhost:5432/alos
 ALOS_MOCK_MODE=false
-ALOS_OLLAMA_BASE_URL=http://127.0.0.1:11434
+# Left commented so a container or shell host setting (including the old
+# ALOS_SWARM_OLLAMA name) is never shadowed. The default is 127.0.0.1:11434.
+# ALOS_OLLAMA_BASE_URL=http://127.0.0.1:11434
 """
 
 
