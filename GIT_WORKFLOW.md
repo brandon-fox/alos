@@ -10,11 +10,13 @@ This document establishes the mandatory Git workflow, branch governance, commit 
   - `main` is the single source of truth for production-ready code.
   - Commits directly to `main` are restricted. All changes must be delivered via dedicated feature/chore/fix branches and submitted via Pull Requests.
 
-- **Branch Naming Conventions**:
-  - `feat/<short-description>`: New system capabilities, integrations, or agents (e.g. `feat/context-rag`).
-  - `fix/<issue-description>`: Bug fixes or system corrections (e.g. `fix/evaluator-schema-validation`).
-  - `chore/<task-name>`: Tooling, dependency updates, or documentation updates (e.g. `chore/pre-commit-setup`).
-  - `docs/<doc-name>`: Architectural documentation or spec updates.
+<a id="branch-naming"></a>
+- **Branch Naming (owning statement; every other doc points here)**:
+  - The source of truth is the `Enforce branch naming strategy` step of the `pr-governance` job in `.github/workflows/quality-gate.yml`. A PR whose head branch fails it cannot merge.
+  - Allowed: `feat/`, `fix/`, `chore/`, `docs/`, `ci/`, `refactor/`, `test/`, `build/`, `perf/`, `release/`, `hotfix/`, `stack/` followed by `[A-Za-z0-9._/-]+`, or a SpecKit branch `NNN-<slug>` (exactly three digits, lowercase slug, e.g. `040-local-model-brain`). `dependabot/`, `autofix/` and `brand/` are reserved for bots and automation.
+  - Common choices: `feat/<short-description>` for new capabilities (e.g. `feat/context-rag`), `fix/<issue-description>` for bug fixes, `chore/<task-name>` for tooling and dependencies, `docs/<doc-name>` for documentation and spec-only changes.
+  - **Agents**: a harness-assigned branch such as `claude/<session-slug>` (or any other prefix not listed above) is rejected. Rename it before the first push: `git branch -m feat/<slug>` (or `fix/`, `docs/`, ...), then `git push -u origin feat/<slug>`. If it was already pushed, push the renamed branch, open the PR from it, and close the PR from the old branch.
+  - SpecKit's `create-new-feature.ps1 -Timestamp` produces `YYYYMMDD-HHMMSS-<slug>`, which this rule rejects. Use the default sequential numbering.
 
 ---
 

@@ -81,9 +81,11 @@ git commit -m "feat(scope): short summary of atomic change
 - `refactor`: Restructuring existing code without behavior changes.
 
 ### Step 5: Push Feature Branch
-Ensure you are on a feature branch (e.g., `feat/...`, `fix/...`, `chore/...`, `027-...`) branched off `upstream/main`:
+Ensure you are on a feature branch with an allowed prefix (e.g., `feat/...`, `fix/...`, `chore/...`, `docs/...`, `027-...`) branched off `upstream/main`. The owning rule is [GIT_WORKFLOW.md § Branch Naming](../../../GIT_WORKFLOW.md#branch-naming). A harness-assigned branch such as `claude/<slug>` fails `pr-governance`: rename it before the first push.
 ```powershell
-git push origin <branch-name>
+git branch --show-current            # must match an allowed prefix
+git branch -m feat/<slug>            # only if it does not (e.g. claude/...)
+git push -u origin <branch-name>
 ```
 
 > [!NOTE]
