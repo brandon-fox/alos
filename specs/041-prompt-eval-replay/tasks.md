@@ -9,5 +9,6 @@ Every task starts with a failing test. Nothing here is started until the maintai
 - [ ] T003 [FR-4103, FR-4104] `today` argument on the planner prompt; prompt version hash
 - [ ] T004 [FR-4107, FR-4109] Results JSONL, `alos eval run planner` with the SC-001 exit code, `alos eval report`
 - [ ] T005 [FR-4105, FR-4110] Read-only queue replay with finished, fits-context, latency and shape checks; fixture DB test proves no writes
+- [ ] T006a [FR-4101, FR-4102] Feeder 1 golden suite: `feeder1.jsonl` cases, its pure scorer (schema-valid, expected tags, `context_overflow`) and `alos eval run feeder1`
 - [ ] T006 [FR-4106] Run-folder replay with the `context_overflow` pre-check
 - [ ] T007 VERIFY on the workstation: SC-4101 (reproduce 7/10, 3/10, 0.20), SC-4102 (two models under 10 minutes), SC-4103 (shape check against the maintainer's read of 10 answers)
