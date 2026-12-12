@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import logging
 import queue
 import threading
 import time
@@ -21,6 +22,7 @@ from alos.domain.inference import JobResult, ModelCall, ModelCallKind
 from alos.domain.models.chat import ChatReply
 
 DROPPED_METRIC = "alos_model_trace_dropped_total"
+_log = logging.getLogger(__name__)
 
 
 class _JobTags(NamedTuple):
@@ -57,6 +59,7 @@ class TraceDispatcher:
         self._sink, self._telemetry = sink, telemetry
         self._queue: queue.Queue[ModelCall | None] = queue.Queue(maxsize=maxsize)
         self._overflow, self._overflow_lock = 0, threading.Lock()
+        self._failures = 0
         self._worker = threading.Thread(target=self._drain, name="alos-model-trace", daemon=True)
         self._worker.start()
 
@@ -92,7 +95,7 @@ class TraceDispatcher:
                     return
                 self._sink.record(call)
             except Exception:  # FR-4203: any sink failure is counted and dropped
-                self._dropped(1)
+                self._sink_failed()
             finally:
                 self._publish_overflow()
                 self._queue.task_done()
@@ -103,10 +106,22 @@ class TraceDispatcher:
         if count:
             self._dropped(count)
 
+    def _sink_failed(self) -> None:
+        # The first failure logs its traceback; repeats go to debug so a dead sink can't flood.
+        level = logging.DEBUG if self._failures else logging.WARNING
+        self._failures += 1
+        with contextlib.suppress(Exception):
+            _log.log(level, "model trace dropped: sink failed", exc_info=True)
+        self._dropped(1)
+
     def _dropped(self, count: int) -> None:
-        if self._telemetry is not None:
+        if self._telemetry is None:
+            return
+        try:
+            self._telemetry.inc_counter(DROPPED_METRIC, float(count))
+        except Exception:  # FR-4203: a telemetry failure never reaches the model caller
             with contextlib.suppress(Exception):
-                self._telemetry.inc_counter(DROPPED_METRIC, float(count))
+                _log.debug("model trace drop count not published", exc_info=True)
 
 
 def _call(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -212,3 +213,22 @@ def test_drops_are_published_off_the_callers_thread() -> None:
     gate.set()
     disp.flush()
     assert seen and set(seen) == {"alos-model-trace"}
+
+
+def test_a_failing_sink_logs_its_cause_once_at_warning(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log = logging.getLogger("alos.adapters.outbound.tracing.decorators")
+    monkeypatch.setattr(log, "disabled", False)
+    log.addHandler(caplog.handler)
+    try:
+        with caplog.at_level(logging.DEBUG, logger=log.name):
+            disp = _dispatcher(_Sink(fail=True))
+            disp.submit(_embed())
+            disp.submit(_embed())
+            disp.flush()
+    finally:
+        log.removeHandler(caplog.handler)
+    records = list({id(r): r for r in caplog.records}.values())
+    assert [r.levelno for r in records] == [logging.WARNING, logging.DEBUG]
+    assert records[0].exc_info is not None and "sink down" in str(records[0].exc_info[1])
