@@ -112,6 +112,32 @@ def _git_head(root: Path) -> str | None:
     return out.decode("ascii", errors="replace").strip() or None
 
 
+def _git_dirty(root: Path) -> set[str]:
+    """Tracked paths whose working copy differs from HEAD; their bytes don't match ``head``."""
+    git_bin = shutil.which("git")
+    if git_bin is None:
+        return set()
+    try:
+        # Fixed argument list with a resolved git binary, no shell.
+        out = subprocess.run(  # noqa: S603  # nosec B603
+            [git_bin, "-C", str(root), "diff", "--name-only", "-z", "HEAD"],
+            capture_output=True,
+            check=True,
+            timeout=30,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    return {rel for rel in out.decode("utf-8").split("\0") if rel}
+
+
+def _source_lines(text: str) -> list[str]:
+    """Lines as git and editors number them: split on newlines only, not U+2028 or form feeds."""
+    lines = text.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    return [line.removesuffix("\r") for line in lines]
+
+
 def _numbered_chunks(text: str, max_chars: int) -> list[tuple[int, int, str]]:
     """Split into ``(first, last, body)`` chunks of ``NNNNN| line`` rows, each near ``max_chars``.
 
@@ -122,7 +148,7 @@ def _numbered_chunks(text: str, max_chars: int) -> list[tuple[int, int, str]]:
     rows: list[str] = []
     size = 0
     first = 1
-    for number, line in enumerate(text.splitlines(), start=1):
+    for number, line in enumerate(_source_lines(text), start=1):
         row = f"{number:>5}| {line}\n"
         if len(row) > max_chars:
             row = row[:max_chars] + " [line truncated]\n"
@@ -166,7 +192,7 @@ def _make_items(
     text = raw.decode("utf-8", errors="replace")
     if not text.strip():
         return []
-    non_blank = sum(1 for line in text.splitlines() if line.strip())
+    non_blank = sum(1 for line in _source_lines(text) if line.strip())
     if workflow_type == "code_review" and non_blank < MIN_REVIEW_LINES:
         return []
     rel = path.relative_to(root).as_posix()
@@ -210,12 +236,16 @@ def code_items(
     root = Path(repo_root)
     files = _git_files(root)
     head = _git_head(root) if files is not None else None
+    # A file edited since head would put code in the prompt that head doesn't have.
+    dirty = _git_dirty(root) if head is not None else set()
     if files is None:
         files = _walk(root, CODE_SUFFIXES | {".md"})
     items: list[FeedItem] = []
     for path in files:
         rel_parts = path.relative_to(root).parts
         if not path.is_file() or any(part in SKIP_DIRS for part in rel_parts[:-1]):
+            continue
+        if path.relative_to(root).as_posix() in dirty:
             continue
         if rel_parts[0] == "specs" and path.name == "spec.md":
             kind = ("spec_audit", "fast_coder")

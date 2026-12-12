@@ -313,3 +313,26 @@ def test_missing_checkout_is_reported_not_silent(tmp_path: Path) -> None:
         ["--home", str(tmp_path / "home"), "--mock", "feed", "--repo", f"x/y={tmp_path / 'nope'}"]
     )
     assert rc == 2
+
+
+def test_line_numbers_count_only_newlines(tmp_path: Path) -> None:
+    """U+2028 or a form feed inside a literal must not add a row and shift later citations."""
+    repo = tmp_path / "repo"
+    (repo / "pkg").mkdir(parents=True)
+    (repo / "pkg" / "sep.py").write_text('S = "a\u2028b\x0cc"\r\n' + BODY, "utf-8")
+    review = code_items(repo, "owner/r")[0]
+    assert review.payload["lines"] == [1, 11]
+    assert "   11|     return x\n" in review.payload["prompt"]
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_files_edited_since_head_are_not_fed(tmp_path: Path) -> None:
+    """The prompt must match the recorded head, or FR-4114 checks code that isn't there."""
+    repo = _repo(tmp_path / "repo")
+    _git(repo.parent, "init", "-q", str(repo))
+    _git(repo, "add", "-A")
+    ident = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    _git(repo, *ident, "-c", "commit.gpgsign=false", "commit", "-qm", "init")
+    (repo / "pkg" / "mod.py").write_text(BODY + "# local edit\n", "utf-8")
+    refs = {i.source_ref for i in code_items(repo, "owner/r")}
+    assert refs == {"specs/001-demo/spec.md"}
