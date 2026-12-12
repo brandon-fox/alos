@@ -14,11 +14,11 @@ import signal
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from sqlalchemy import CursorResult, func, select, update
 from sqlalchemy.exc import IntegrityError, OperationalError
@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from alos.db.models import ComputeCapacityLedgerModel, ComputeQueueJobModel
 from alos.db.session import DatabaseManager
+from alos.domain.inference import JobResult
 from alos.runtime import (
     DaemonAlreadyRunningError,
     HealthHeartbeat,
@@ -57,6 +58,9 @@ from alos.swarm.sensors import (
     TelemetrySnapshot,
     WindowsNativeSensor,
 )
+
+if TYPE_CHECKING:
+    from alos.application.ports.swarm import AgentRunnerPort
 
 RUNNABLE_STATES = ("queued", "preempted")
 
@@ -538,6 +542,8 @@ class ComputeRuntimeLoop:
     throttled_swap_hold_s: float = 5.0
     hold_latch: QueueHoldLatch | None = None
     force_gate: bool = False
+    # Runners registered by workflow_type in the composition root; they skip the model tiers.
+    runners: Mapping[str, AgentRunnerPort] = field(default_factory=dict)
     _last_linger_refresh: float = field(default=0.0, init=False, repr=False)
     _throttled_wait_since: float | None = field(default=None, init=False, repr=False)
 
@@ -601,12 +607,18 @@ class ComputeRuntimeLoop:
             return None
         return self.governor.spinner.active_tier
 
+    def _run_job(self, job: LeasedJob, executor: JobExecutor) -> dict[str, Any]:
+        runner = self.runners.get(job.workflow_type)
+        if runner is not None:
+            return agent_result(runner.run(asdict(job)))
+        client = self.governor.spinner.ensure_tier(job.model_tier)
+        return executor(job, client, self.governor.cancel_event)
+
     def _execute_leased_job(
         self, job: LeasedJob, executor: JobExecutor, pre_transition: GovernorTransition
     ) -> tuple[str, GovernorTransition]:
         try:
-            client = self.governor.spinner.ensure_tier(job.model_tier)
-            result = executor(job, client, self.governor.cancel_event)
+            result = self._run_job(job, executor)
         except PreemptedExecutionError as exc:
             self.queue.release_preempted(job.job_id, checkpoint_ns=exc.checkpoint_ns)
             return "preempted", self._evaluate_governor(has_queued_work=True)
@@ -660,53 +672,54 @@ class ComputeRuntimeLoop:
         )
 
 
+def agent_result(reply: JobResult) -> dict[str, Any]:
+    """The stored result of an agent run, in the same shape as a model run's."""
+    return {
+        "response": reply.text,
+        "model": reply.model,
+        "eval_count": reply.tokens_out,
+        "done_reason": reply.done_reason,
+    }
+
+
 def _execute_embed_prompt(
     job: LeasedJob, client: Ollama, model: str, cancel_event: threading.Event
 ) -> dict[str, Any]:
-    resp = client.call(
-        "/api/embed",
-        {
-            "model": model,
-            "input": str(job.payload.get("prompt", "")),
-            "keep_alive": "10m",
-        },
+    reply = client.embed(
+        model,
+        str(job.payload.get("prompt", "")),
         timeout=float(job.payload.get("timeout_s", 60.0)),
     )
     if cancel_event.is_set():
         raise PreemptedExecutionError("cancelled during embedding", job.checkpoint_ns)
-    embeddings = resp.get("embeddings") or []
-    dim = len(embeddings[0]) if embeddings and isinstance(embeddings[0], list) else 0
+    dim = reply.embedding_dim
     return {
         "response": f"embedded:{model}:dim={dim}",
         "model": model,
         "embedding_dim": dim,
-        "eval_count": resp.get("prompt_eval_count"),
+        "eval_count": reply.tokens_in,
         "done_reason": "stop",
     }
 
 
-def _generation_trace(resp: dict[str, Any], opts: dict[str, Any]) -> dict[str, Any]:
+def _generation_trace(reply: JobResult, opts: dict[str, Any]) -> dict[str, Any]:
     """Summarise what one generate call read, wrote and cost (Spec 039 FR-3917)."""
-
-    def millis(key: str) -> float:
-        return round(float(resp.get(key) or 0) / 1_000_000.0, 1)
-
-    prompt_tokens = int(resp.get("prompt_eval_count") or 0)
-    answer_tokens = int(resp.get("eval_count") or 0)
-    answer_ms = millis("eval_duration")
+    prompt_tokens = int(reply.tokens_in or 0)
+    answer_tokens = int(reply.tokens_out or 0)
+    answer_ms = round(reply.answer_ms, 1)
     num_ctx = opts.get("num_ctx")
     num_predict = int(opts["num_predict"])
     return {
         "prompt_tokens": prompt_tokens,
         "answer_tokens": answer_tokens,
-        "thinking_chars": len(str(resp.get("thinking") or "")),
+        "thinking_chars": len(reply.thinking),
         "num_ctx": num_ctx,
         "num_predict": num_predict,
         "fits_context": None if not num_ctx else prompt_tokens + num_predict <= int(num_ctx),
-        "load_ms": millis("load_duration"),
-        "prompt_ms": millis("prompt_eval_duration"),
+        "load_ms": round(reply.load_ms, 1),
+        "prompt_ms": round(reply.prompt_ms, 1),
         "answer_ms": answer_ms,
-        "total_ms": millis("total_duration"),
+        "total_ms": round(reply.total_ms, 1),
         "tokens_per_s": round(answer_tokens / (answer_ms / 1000.0), 1) if answer_ms > 0 else 0.0,
     }
 
@@ -721,7 +734,7 @@ def default_prompt_executor(
     """
     if cancel_event.is_set():
         raise PreemptedExecutionError("cancelled before generation", job.checkpoint_ns)
-    shown = client.call("/api/ps", timeout=5.0).get("models", [])
+    shown = client.loaded(timeout=5.0)
     active_entry = shown[0] if shown else {}
     fallback_default = (
         "nomic-embed-text:latest" if job.model_tier == "embed" else "qwen2.5-coder:7b-instruct"
@@ -733,35 +746,30 @@ def default_prompt_executor(
     ctx_len = int(active_entry.get("context_length", 0) or 0)
     if ctx_len > 0:
         opts["num_ctx"] = ctx_len
-    resp = client.call(
-        "/api/generate",
-        {
-            "model": model,
-            "prompt": str(job.payload.get("prompt", "Summarize status.")),
-            "stream": False,
-            "think": bool(job.payload.get("think", False)),
-            "keep_alive": "10m",
-            "options": opts,
-        },
+    reply = client.generate(
+        model,
+        str(job.payload.get("prompt", "Summarize status.")),
+        options=opts,
         timeout=float(job.payload.get("timeout_s", 60.0)),
+        think=bool(job.payload.get("think", False)),
     )
     if cancel_event.is_set():
         raise PreemptedExecutionError("cancelled during generation", job.checkpoint_ns)
-    trace = _generation_trace(resp, opts)
-    answer = str(resp.get("response", "")).strip()
+    trace = _generation_trace(reply, opts)
+    answer = reply.text.strip()
     if not answer:
         raise EmptyResponseError(
             f"model {model} returned no answer text: {trace['answer_tokens']} tokens generated, "
             f"{trace['thinking_chars']} characters of thinking, "
-            f"done_reason={resp.get('done_reason')}",
+            f"done_reason={reply.done_reason}",
             trace,
             model,
         )
     return {
         "response": answer,
         "model": model,
-        "eval_count": resp.get("eval_count"),
-        "done_reason": resp.get("done_reason"),
+        "eval_count": reply.tokens_out,
+        "done_reason": reply.done_reason,
         "trace": trace,
     }
 
@@ -832,6 +840,7 @@ def _build_default_stack(
     mock_mode: bool = False,
     paths: RuntimePaths | None = None,
     force_gate: bool = False,
+    runners: Mapping[str, AgentRunnerPort] | None = None,
 ) -> ComputeRuntimeLoop:
     db = DatabaseManager(db_url=db_url)
     db.create_all_tables()
@@ -841,7 +850,11 @@ def _build_default_stack(
     queue = StickyEpochQueue(db=db)
     latch = QueueHoldLatch(paths.hold_file) if paths is not None else None
     return ComputeRuntimeLoop(
-        governor=governor, queue=queue, hold_latch=latch, force_gate=force_gate
+        governor=governor,
+        queue=queue,
+        hold_latch=latch,
+        force_gate=force_gate,
+        runners=dict(runners or {}),
     )
 
 
@@ -1178,11 +1191,18 @@ def main(argv: list[str] | None = None) -> int:
     if admin_rc is not None:
         return admin_rc
 
+    from alos.config.swarm import swarm_runners
     from alos.swarm.burn import build_burn_executor
 
     force_gate = bool(getattr(args, "force", False))
     executor = build_burn_executor(paths=paths, mock_mode=mock_mode)
-    loop = _build_default_stack(db_url, mock_mode=mock_mode, paths=paths, force_gate=force_gate)
+    loop = _build_default_stack(
+        db_url,
+        mock_mode=mock_mode,
+        paths=paths,
+        force_gate=force_gate,
+        runners=swarm_runners(),
+    )
     if args.cmd == "status":
         tr = loop.governor.evaluate(has_queued_work=loop.queue.has_runnable_work())
         hold = QueueHoldLatch(paths.hold_file).read()

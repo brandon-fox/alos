@@ -9,6 +9,8 @@ from typing import Any
 
 import pytest
 
+from alos.adapters.outbound.llm.ollama_host import OllamaHost
+from alos.domain.inference import JobResult
 from alos.swarm import dispatcher
 from alos.swarm.dispatcher import Run, SwarmError, Worker
 
@@ -25,12 +27,11 @@ SCHEMA = {
 ROSTER = {"classes": {"extract": {"model": "small", "slots": 2}, "hard": {"model": "big"}}}
 
 
-class FakeOllama:
+class FakeOllama(OllamaHost):
     """Returns queued responses; an exception in the queue is raised instead."""
 
-    host = "http://fake"
-
     def __init__(self, replies: list[Any]) -> None:
+        super().__init__("http://fake")
         self.replies = list(replies)
         self.bodies: list[dict[str, Any]] = []
 
@@ -87,16 +88,21 @@ def test_schema_errors_reports_the_first_violation(value: Any, expected: str | N
     assert next(dispatcher.schema_errors(value, SCHEMA), None) == expected
 
 
+def reply(payload: Any, done_reason: str = "stop") -> JobResult:
+    raw = answer(payload, done_reason)
+    return JobResult(raw["response"], "small", raw["done_reason"], tokens_out=raw["eval_count"])
+
+
 def test_judge_treats_a_capped_answer_as_failed_not_short() -> None:
-    output, err = dispatcher.judge(answer('{"title": "cut', "length"), SCHEMA)
+    output, err = dispatcher.judge(reply('{"title": "cut', "length"), SCHEMA)
     assert output is None
     assert err == "output hit the token cap before finishing"
 
 
 def test_judge_rejects_non_json_and_empty_text() -> None:
-    assert dispatcher.judge(answer("not json"), SCHEMA)[1] == "output is not valid JSON"
-    assert dispatcher.judge(answer("   "), None)[1] == "empty output"
-    assert dispatcher.judge(answer(" fine "), None) == ("fine", None)
+    assert dispatcher.judge(reply("not json"), SCHEMA)[1] == "output is not valid JSON"
+    assert dispatcher.judge(reply("   "), None)[1] == "empty output"
+    assert dispatcher.judge(reply(" fine "), None) == ("fine", None)
 
 
 def test_run_job_ok_writes_the_result_envelope(run_dir: Path) -> None:

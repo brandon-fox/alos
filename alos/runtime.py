@@ -26,10 +26,11 @@ from typing import Any
 
 from sqlalchemy import select, text
 
+from alos.adapters.outbound.llm.ollama_host import OllamaHost as Ollama
+from alos.adapters.outbound.llm.ollama_host import resolve_base_url
 from alos.config.settings import ALOSSettings
 from alos.db.models import ComputeCapacityLedgerModel, ComputeQueueJobModel
 from alos.db.session import DatabaseManager
-from alos.swarm.dispatcher import DEFAULT_HOST, Ollama
 from alos.swarm.governor import DEFAULT_MODEL_TIERS
 from alos.swarm.sensors import WindowsNativeSensor, query_win32_free_commit_mb
 
@@ -362,8 +363,8 @@ def _probe_ollama(ollama_host: str, mock: bool) -> dict[str, Any]:
             "missing_tier_models": [],
         }
     try:
-        tags = Ollama(ollama_host).call("/api/tags", timeout=0.4)
-        installed = sorted({str(m.get("name", "")) for m in tags.get("models", [])})
+        tags = Ollama(ollama_host).installed(timeout=0.4)
+        installed = sorted({str(m.get("name", "")) for m in tags})
         wanted = {spec.model for spec in DEFAULT_MODEL_TIERS.values()}
         missing = sorted(wanted - set(installed))
         return {
@@ -397,7 +398,7 @@ def run_doctor(
     """Run production preflight checks across filesystem, DB, vault, GPU, Ollama, and Docker."""
     paths = RuntimePaths.resolve(home)
     resolved_db = paths.resolve_db_url(db_url)
-    host = ollama_host or ALOSSettings().swarm_ollama_host or DEFAULT_HOST
+    host = ollama_host or resolve_base_url()
 
     home_check = _probe_home_writable(paths)
     db_check = _probe_database(resolved_db)

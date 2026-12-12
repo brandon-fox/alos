@@ -2,16 +2,15 @@
 
 from __future__ import annotations
 
-import io
 import os
 import shutil
 import subprocess
-import urllib.error
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 
+from alos.adapters.outbound.llm.ollama_host import classify_warm_failure
 from alos.db.session import DatabaseManager
 from alos.runtime import (
     QueueHoldLatch,
@@ -64,14 +63,7 @@ class _MissingPrimarySpinner(ModelSpinner):
     def _warm_model(self, client: Ollama, spec: ModelTierSpec) -> str | None:
         self.warmed_models.append(spec.model)
         if spec.model.startswith("missing-"):
-            err = urllib.error.HTTPError(
-                self.host + "/api/generate",
-                404,
-                "Not Found",
-                hdrs=None,  # type: ignore[arg-type]
-                fp=io.BytesIO(b'{"error":"model not found"}'),
-            )
-            return self._classify_warm_http_error(err)
+            return classify_warm_failure(404, '{"error":"model not found"}')
         return None
 
 

@@ -22,7 +22,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Protocol
 
-from alos.swarm.dispatcher import Ollama
+from alos.adapters.outbound.llm.ollama_host import OllamaHost
 
 NVML_SUCCESS = 0
 NVML_TEMPERATURE_GPU = 0
@@ -285,7 +285,7 @@ def query_ollama_vram_mb(hosts: Sequence[str]) -> int:
         if not host.startswith(("http://", "https://")):
             continue
         with contextlib.suppress(OSError, ValueError):
-            models = Ollama(host.rstrip("/")).call("/api/ps", timeout=0.4).get("models", [])
+            models = OllamaHost(host.rstrip("/")).loaded(timeout=0.4)
             total_bytes += sum(int(m.get("size_vram", 0)) for m in models)
     return total_bytes // BYTES_PER_MIB
 

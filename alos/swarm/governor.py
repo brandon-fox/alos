@@ -9,16 +9,19 @@ from __future__ import annotations
 
 import contextlib
 import os
-import shutil
 import subprocess  # nosec B404
 import threading
 import time
-import urllib.error
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from enum import Enum
 
-from alos.swarm.dispatcher import Ollama
+from alos.adapters.outbound.llm.ollama_host import (
+    OllamaHost,
+    is_oom_failure,
+    serve,
+    serve_available,
+)
 from alos.swarm.sensors import (
     SensorProvider,
     TelemetrySnapshot,
@@ -143,7 +146,7 @@ DEFAULT_MODEL_TIERS: dict[str, ModelTierSpec] = {
 
 
 def is_embedding_model(model_name: str, tier_name: str | None = None) -> bool:
-    """Return True when the tier or Ollama model tag uses ``/api/embed`` instead of generate."""
+    """Return True when the tier or Ollama model tag names an embedding model."""
     return tier_name == "embed" or "embed" in model_name.lower()
 
 
@@ -348,19 +351,24 @@ class ModelSpinner:
     def __init__(
         self,
         port: int = 11435,
-        stock_host: str = "http://127.0.0.1:11434",
+        stock_host: str | None = None,
         tiers: Mapping[str, ModelTierSpec] | None = None,
         evict_grace_s: float = 1.2,
         evict_vram_floor_mb: int = 128,
     ) -> None:
         self.port = port
-        self.host = f"http://127.0.0.1:{port}"
-        self.stock_host = stock_host
+        self._managed = OllamaHost.on_port(port)
+        self._stock = OllamaHost(stock_host)
         self.tiers = dict(tiers or DEFAULT_MODEL_TIERS)
         self.evict_grace_s = evict_grace_s
         self.evict_vram_floor_mb = evict_vram_floor_mb
         self._proc: subprocess.Popen[bytes] | None = None
         self._active_spec: ModelTierSpec | None = None
+
+    @property
+    def host(self) -> str:
+        """Address of the managed server, for sensors that sum its VRAM."""
+        return self._managed.host
 
     @property
     def active_tier(self) -> str | None:
@@ -383,33 +391,17 @@ class ModelSpinner:
         """Known PIDs owned by this spinner."""
         return {self._proc.pid} if self._proc is not None and self._proc.poll() is None else set()
 
-    def _spawn_server(self, spec: ModelTierSpec) -> Ollama:
-        if shutil.which("ollama") is None:
-            bridge = Ollama(os.environ.get("ALOS_SWARM_OLLAMA", self.stock_host))
+    def _spawn_server(self, spec: ModelTierSpec) -> OllamaHost:
+        if not serve_available():
             with contextlib.suppress(OSError, ValueError):
-                bridge.call("/api/version", timeout=1.5)
-                return bridge
-        client = Ollama(self.host)
-        env = dict(
-            os.environ,
-            OLLAMA_HOST=f"127.0.0.1:{self.port}",
-            OLLAMA_NUM_PARALLEL=str(spec.slots),
-            OLLAMA_FLASH_ATTENTION="1",
-            OLLAMA_KV_CACHE_TYPE=spec.kv_cache_type,
-            OLLAMA_MAX_LOADED_MODELS="1",
-        )
-        # Fixed executable list resolved from PATH without shell invocation.
-        self._proc = subprocess.Popen(  # nosec B603 B607
-            ["ollama", "serve"],  # noqa: S607
-            env=env,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
+                self._stock.version(timeout=1.5)
+                return self._stock
+        client = self._managed
+        self._proc = serve(self.port, spec.slots, kv_cache_type=spec.kv_cache_type)
         deadline = time.monotonic() + 15.0
         while time.monotonic() < deadline:
             with contextlib.suppress(OSError, ValueError):
-                client.call("/api/version", timeout=0.5)
+                client.version(timeout=0.5)
                 return client
             time.sleep(0.15)
         self._stop_process_tree()
@@ -427,47 +419,21 @@ class ModelSpinner:
 
     @staticmethod
     def _is_oom_failure(detail: str) -> bool:
-        low = detail.lower()
-        markers = ("out of memory", "cudamalloc", "mem_buffer", "0xc0000409", "failed to allocate")
-        return any(m in low for m in markers)
+        return is_oom_failure(detail)
 
-    def _classify_warm_http_error(self, exc: urllib.error.HTTPError) -> str:
-        """Classify recoverable HTTP warm-load errors (missing model tag or CUDA OOM)."""
-        detail = exc.read().decode("utf-8", errors="replace")
-        if exc.code == 404 or "not found" in detail.lower():
-            return f"MISSING_MODEL:{detail}"
-        if self._is_oom_failure(detail):
-            return detail
-        raise RuntimeError(f"Ollama warm-load HTTP {exc.code}: {detail}") from exc
-
-    def _warm_model(self, client: Ollama, spec: ModelTierSpec) -> str | None:
+    def _warm_model(self, client: OllamaHost, spec: ModelTierSpec) -> str | None:
         """Warm ``spec.model`` and its prompt buffer in VRAM; return recoverable failure detail."""
-        try:
-            if is_embedding_model(spec.model, spec.tier):
-                client.call(
-                    "/api/embed",
-                    {"model": spec.model, "input": "ok", "keep_alive": spec.keep_alive},
-                    timeout=60.0,
-                )
-                return None
-            client.call(
-                "/api/generate",
-                {
-                    "model": spec.model,
-                    "prompt": "ok",
-                    "stream": False,
-                    "keep_alive": spec.keep_alive,
-                    "options": {"num_ctx": spec.num_ctx, "num_predict": 1},
-                },
-                timeout=60.0,
-            )
-            return None
-        except urllib.error.HTTPError as exc:
-            return self._classify_warm_http_error(exc)
+        return client.warm(
+            spec.model,
+            embedding=is_embedding_model(spec.model, spec.tier),
+            keep_alive=spec.keep_alive,
+            num_ctx=spec.num_ctx,
+            timeout=60.0,
+        )
 
     def _query_stock_model_sizes_mb(self) -> dict[str, int]:
         with contextlib.suppress(OSError, ValueError):
-            tags = Ollama(self.stock_host).call("/api/tags", timeout=1.5).get("models", [])
+            tags = self._stock.installed(timeout=1.5)
             return {
                 str(m.get("name", "")): int(m.get("size", 0)) // (1024 * 1024)
                 for m in tags
@@ -521,14 +487,16 @@ class ModelSpinner:
             return replace(candidate, model=next_model, slots=2, num_ctx=4096)
         return None
 
-    def _start_and_warm(self, spec: ModelTierSpec, warm_load: bool) -> tuple[Ollama, ModelTierSpec]:
+    def _start_and_warm(
+        self, spec: ModelTierSpec, warm_load: bool
+    ) -> tuple[OllamaHost, ModelTierSpec]:
         candidate, fallback_queue = self._prepare_candidates(spec)
         while True:
             if self._needs_server_restart(candidate):
                 self._stop_process_tree()
                 client = self._spawn_server(candidate)
             else:
-                client = Ollama(self.host)
+                client = self._managed
             if not warm_load:
                 return client, candidate
             fail_detail = self._warm_model(client, candidate)
@@ -542,7 +510,7 @@ class ModelSpinner:
                 raise RuntimeError(f"{prefix}: {fail_detail}")
             candidate = degraded
 
-    def ensure_tier(self, tier_name: str, warm_load: bool = True) -> Ollama:
+    def ensure_tier(self, tier_name: str, warm_load: bool = True) -> OllamaHost:
         """Ensure ``tier_name`` is serving on our managed port and pre-warmed in VRAM."""
         spec = self.tiers.get(tier_name)
         if spec is None:
@@ -553,11 +521,11 @@ class ModelSpinner:
             and self._proc is not None
             and self._proc.poll() is None
         ):
-            return Ollama(self.host)
+            return self._managed
         if self._active_spec is None:
             self._unload_stock_server()
         else:
-            self._request_unload(Ollama(self.host), self._active_spec.model)
+            self._request_unload(self._managed, self._active_spec.model)
             self._stop_process_tree()
             self._active_spec = None
         client, effective_spec = self._start_and_warm(spec, warm_load)
@@ -568,33 +536,23 @@ class ModelSpinner:
         """Extend the loaded model's warm lease during ``WARM_LINGER``."""
         if self._active_spec is None:
             return False
-        endpoint = (
-            "/api/embed"
-            if is_embedding_model(self._active_spec.model, self._active_spec.tier)
-            else "/api/generate"
-        )
-        body: dict[str, str] = {"model": self._active_spec.model, "keep_alive": "10m"}
-        body["input" if endpoint == "/api/embed" else "prompt"] = ""
+        embedding = is_embedding_model(self._active_spec.model, self._active_spec.tier)
         with contextlib.suppress(OSError, ValueError):
-            Ollama(self.host).call(endpoint, body, timeout=5.0)
+            self._managed.keep_warm(self._active_spec.model, embedding=embedding, timeout=5.0)
             return True
         return False
 
-    def _request_unload(self, client: Ollama, model_name: str) -> bool:
-        endpoint = "/api/embed" if is_embedding_model(model_name) else "/api/generate"
+    def _request_unload(self, client: OllamaHost, model_name: str) -> bool:
+        embedding = is_embedding_model(model_name)
         with contextlib.suppress(OSError, ValueError):
-            client.call(
-                endpoint,
-                {"model": model_name, "keep_alive": 0},
-                timeout=self.evict_grace_s,
-            )
+            client.unload(model_name, embedding=embedding, timeout=self.evict_grace_s)
             return True
         return False
 
     def _unload_stock_server(self) -> None:
-        stock = Ollama(self.stock_host)
+        stock = self._stock
         with contextlib.suppress(OSError, ValueError):
-            for entry in stock.call("/api/ps", timeout=0.6).get("models", []):
+            for entry in stock.loaded(timeout=0.6):
                 name = str(entry.get("name", ""))
                 if name:
                     self._request_unload(stock, name)
@@ -618,7 +576,7 @@ class ModelSpinner:
         started = time.monotonic()
         graceful = False
         if self._active_spec is not None:
-            graceful = self._request_unload(Ollama(self.host), self._active_spec.model)
+            graceful = self._request_unload(self._managed, self._active_spec.model)
         self._unload_stock_server()
         self._active_spec = None
         tree_killed = self._stop_process_tree()
