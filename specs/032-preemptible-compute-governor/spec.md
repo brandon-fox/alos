@@ -3,6 +3,7 @@
 **Feature Branch**: `feat/preemptible-compute-governor`
 **Created**: 2026-11-23
 **Status**: Active (Slices 1 & 2 Implemented; Slice 4 Gateway Tracked in ADR-0016)
+**Implementation**: Built (2026-12-12: governor daemon runs on the workstation; see docs/architecture/flows.md)
 **Architecture Decisions**: [ADR-0015](../../docs/adr/0015-adopt-preemptible-host-governor-and-sticky-model-epoch-queue.md), [ADR-0016](../../docs/adr/0016-evaluate-local-model-gateway-routing-shim-vs-litellm-proxy.md)
 
 ---

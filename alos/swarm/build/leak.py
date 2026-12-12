@@ -25,6 +25,8 @@ GENERIC: tuple[tuple[str, re.Pattern[str]], ...] = (
 
 @dataclass(frozen=True)
 class Finding:
+    """One added diff line that matched a leak rule: rule kind, line number, text."""
+
     kind: str
     line: int
     text: str
