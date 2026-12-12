@@ -54,15 +54,22 @@ class TraceDispatcher:
         self, sink: ModelTracePort, telemetry: TelemetryPort | None = None, maxsize: int = 1000
     ) -> None:
         self._sink, self._telemetry = sink, telemetry
-        self._queue: queue.Queue[ModelCall] = queue.Queue(maxsize=maxsize)
-        threading.Thread(target=self._drain, name="alos-model-trace", daemon=True).start()
+        self._queue: queue.Queue[ModelCall | None] = queue.Queue(maxsize=maxsize)
+        self._overflow, self._overflow_lock = 0, threading.Lock()
+        self._worker = threading.Thread(target=self._drain, name="alos-model-trace", daemon=True)
+        self._worker.start()
 
     def submit(self, call: ModelCall) -> None:
-        """Queue ``call`` for the sink, or count it as dropped when the queue is full."""
+        """Queue ``call`` for the sink, or note it as dropped when the queue is full.
+
+        The drop is only tallied here; the worker publishes it, so a slow telemetry write
+        never holds up the model caller.
+        """
         try:
             self._queue.put_nowait(call)
         except queue.Full:
-            self._dropped()
+            with self._overflow_lock:
+                self._overflow += 1
 
     def flush(self, timeout: float = 5.0) -> None:
         """Wait until every queued call has reached the sink or been dropped."""
@@ -70,20 +77,35 @@ class TraceDispatcher:
         while self._queue.unfinished_tasks and time.monotonic() < deadline:
             time.sleep(0.005)
 
+    def close(self, timeout: float = 5.0) -> None:
+        """Deliver what is queued, then stop the worker thread."""
+        with contextlib.suppress(queue.Full):
+            self._queue.put(None, timeout=timeout)
+        self._worker.join(timeout)
+
     def _drain(self) -> None:
         while True:
             call = self._queue.get()
             try:
+                if call is None:
+                    return
                 self._sink.record(call)
             except Exception:  # FR-4203: any sink failure is counted and dropped
-                self._dropped()
+                self._dropped(1)
             finally:
+                self._publish_overflow()
                 self._queue.task_done()
 
-    def _dropped(self) -> None:
+    def _publish_overflow(self) -> None:
+        with self._overflow_lock:
+            count, self._overflow = self._overflow, 0
+        if count:
+            self._dropped(count)
+
+    def _dropped(self, count: int) -> None:
         if self._telemetry is not None:
             with contextlib.suppress(Exception):
-                self._telemetry.inc_counter(DROPPED_METRIC)
+                self._telemetry.inc_counter(DROPPED_METRIC, float(count))
 
 
 def _call(kind: str, model: str, started: float, t0: float, **fields: Any) -> ModelCall:

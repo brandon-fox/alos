@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
@@ -61,8 +62,23 @@ class _Chat:
         return ChatReply(content='{"x": 1}', model="m")
 
 
+_OPEN: list[TraceDispatcher] = []
+
+
+@pytest.fixture(autouse=True)
+def _close_dispatchers() -> Iterator[None]:
+    yield
+    while _OPEN:
+        _OPEN.pop().close(timeout=1)
+
+
+def _dispatcher(sink: _Sink, **kw: Any) -> TraceDispatcher:
+    _OPEN.append(TraceDispatcher(sink, **kw))
+    return _OPEN[-1]
+
+
 def _traced(sink: _Sink, host: _Host | None = None, **kw: Any) -> tuple[TracedInference, Any]:
-    disp = TraceDispatcher(sink, **kw)
+    disp = _dispatcher(sink, **kw)
     return TracedInference(host or _Host(), disp, host="http://127.0.0.1:11435"), disp
 
 
@@ -135,7 +151,7 @@ def test_a_full_queue_drops_and_counts_without_blocking() -> None:
 
 def test_chat_records_messages_schema_and_raw_reply() -> None:
     sink = _Sink()
-    disp = TraceDispatcher(sink)
+    disp = _dispatcher(sink)
     traced = TracedChatModel(_Chat(), disp)
     msgs = [{"role": "user", "content": "renew the passport"}]
     traced.chat(msgs, schema={"type": "object"})
@@ -153,3 +169,31 @@ def test_truncated_follows_done_reason_length() -> None:
     disp.flush()
     assert sink.calls[0].truncated is True
     assert ModelCall(kind="generate", model="m", started_at=0.0, latency_ms=0.0).truncated is False
+
+
+def test_close_delivers_the_queue_then_stops_the_worker() -> None:
+    sink, before = _Sink(), set(threading.enumerate())
+    disp = TraceDispatcher(sink)
+    disp.submit(ModelCall(kind="embed", model="m", started_at=0.0, latency_ms=1.0))
+    disp.close()
+    assert len(sink.calls) == 1
+    assert not [t for t in set(threading.enumerate()) - before if t.name == "alos-model-trace"]
+
+
+def test_drops_are_published_off_the_callers_thread() -> None:
+    seen: list[str] = []
+
+    class _ThreadSpy(_Counter):
+        def inc_counter(self, name: str, amount: float = 1.0, labels: Any = None) -> float:
+            seen.append(threading.current_thread().name)
+            return super().inc_counter(name, amount, labels)
+
+    gate, counter = threading.Event(), _ThreadSpy()
+    sink = _Sink(gate=gate)
+    disp = _dispatcher(sink, telemetry=counter, maxsize=1)
+    for _ in range(4):
+        disp.submit(ModelCall(kind="embed", model="m", started_at=0.0, latency_ms=1.0))
+    assert seen == []
+    gate.set()
+    disp.flush()
+    assert seen and set(seen) == {"alos-model-trace"}
