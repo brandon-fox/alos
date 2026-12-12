@@ -3,7 +3,7 @@
 ALOS follows **Spec-Driven Development (SpecKit)**, **Red-Green-Refactor TDD/BDD**, and **Trunk-Based Development** with cryptographically signed commits.
 
 ## 1. Branch Strategy & PR Size Discipline
-- Branch from `main` using a standard prefix: `feat/`, `fix/`, `chore/`, `docs/`, `ci/`, `refactor/`, `test/`, `build/`, `perf/`, or `stack/`.
+- Branch from `main` using an allowed prefix such as `feat/`, `fix/`, `chore/` or `docs/`. The full list, and the rule to rename harness-assigned branches like `claude/...` before the first push, live in [GIT_WORKFLOW.md § Branch Naming](GIT_WORKFLOW.md#branch-naming); `pr-governance` rejects anything else.
 - Keep Pull Requests focused at **`200–400` non-lockfile lines** (`<= 1,000` hard CI ceiling). Use stacked Draft PRs (`--draft --label wip`) for larger initiatives.
 - PR titles must follow **Conventional Commits** (`feat(scope): summary`) because `main` uses `PR_TITLE` squash merges to drive automated `release-please` SemVer releases.
 

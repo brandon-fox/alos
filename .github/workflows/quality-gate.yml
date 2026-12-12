@@ -63,7 +63,7 @@ jobs:
             exit 0
           fi
           if ! echo "$HEAD_REF" | grep -Eq '^(feat|fix|chore|docs|ci|refactor|test|build|perf|release|hotfix|stack|dependabot|autofix|brand)/[A-Za-z0-9._/-]+$|^[0-9]{3}-[a-z0-9-]+$'; then
-            echo "::error::Branch '$HEAD_REF' must use an allowed trunk-based prefix (feat/, fix/, chore/, docs/, ci/, refactor/, test/, build/, perf/, release/, hotfix/, stack/, NNN-*)."
+            echo "::error::Branch '$HEAD_REF' must use an allowed trunk-based prefix (feat/, fix/, chore/, docs/, ci/, refactor/, test/, build/, perf/, release/, hotfix/, stack/, NNN-*). Rename the branch (git branch -m feat/<slug>), push it, and reopen the PR from it. See GIT_WORKFLOW.md#branch-naming."
             exit 1
           fi
 
