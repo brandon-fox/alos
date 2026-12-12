@@ -100,6 +100,7 @@ class Changes:
     additions: list[dict[str, str]] = field(default_factory=list)
     deletions: list[str] = field(default_factory=list)
     text: str = ""  # the staged diff of exactly these files, for the leak scan
+    binary: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -159,6 +160,8 @@ def changed_files(worktree: Path, paths: Sequence[str] = ()) -> Changes:
             changes.deletions.append(path)
         elif status:
             raw = _staged_bytes(worktree, path)
+            if b"\0" in raw[:8000]:  # git's own binary test; the leak scan cannot read it
+                changes.binary.append(path)
             changes.additions.append({"path": path, "contents": base64.b64encode(raw).decode()})
     return changes
 
@@ -246,6 +249,8 @@ def _refusal(
     findings = leak.scan_diff(message, leak_terms) + leak.scan_diff(changes.text, leak_terms)
     if findings:
         return "leak", leak.describe(findings)
+    if changes.binary:
+        return "leak", f"binary files cannot be leak-checked: {', '.join(changes.binary)}"
     if not (changes.additions or changes.deletions):
         return "no_changes", "the worktree has nothing to commit"
     return None

@@ -252,3 +252,9 @@ def test_cap_counts_every_page(worktree: Path) -> None:
     gh = Paged()
     assert publish.publish(ITEM, BUILD, worktree, gh, SLUG, low()).status == "merge_cap"
     assert len(gh.calls) == 2
+
+
+def test_binary_files_are_refused_because_they_cannot_be_scanned(worktree: Path) -> None:
+    (worktree / "calc.py").write_bytes(b"\0private bytes")
+    res = publish.publish(ITEM, BUILD, worktree, FakeGitHub(), SLUG, low())
+    assert (res.status, res.reason) == ("leak", "binary files cannot be leak-checked: calc.py")

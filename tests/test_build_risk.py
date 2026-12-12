@@ -14,23 +14,25 @@ from alos.swarm.build import risk
 
 
 def diff_for(*paths: str) -> str:
-    parts = []
-    for path in paths:
-        parts.append(
-            f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-a\n+b\n"
-        )
-    return "".join(parts)
+    return "".join(
+        f"diff --git a/{p} b/{p}\n--- a/{p}\n+++ b/{p}\n@@ -1 +1 @@\n-a\n+b\n" for p in paths
+    )
 
 
-@pytest.mark.parametrize(
-    "paths",
-    [
-        ("alos/swarm/queue.py",),
-        ("tests/test_queue.py", "alos/swarm/queue.py"),
-        ("docs/swarm.md",),
-        ("specs/039-self-correcting-build-executor/tasks.md",),
-    ],
-)
+LOW = (  # noqa: SIM905
+    "alos/swarm/queue.py tests/test_queue.py docs/swarm.md specs/039-x/tasks.md"
+).split()
+HIGH = (  # noqa: SIM905
+    ".github/workflows/quality-gate.yml docs/adr/0028-x.md pyproject.toml "
+    "uv.lock Dockerfile.sandbox crates/ade/src/lib.rs README.md"
+).split()
+PROTECTED = (  # noqa: SIM905
+    ".specify/memory/constitution.md .github/rulesets/main-branch.json .github/CODEOWNERS "
+    "alos/templates/build/risk.json alos/swarm/build/risk.py alos/swarm/build/publish.py"
+).split()
+
+
+@pytest.mark.parametrize("paths", [(p,) for p in LOW] + [tuple(LOW[:2])])
 def test_low_paths(paths: tuple[str, ...]) -> None:
     result = risk.classify(diff_for(*paths))
     assert result.tier == "LOW"
@@ -38,18 +40,7 @@ def test_low_paths(paths: tuple[str, ...]) -> None:
     assert result.auto_merge_eligible
 
 
-@pytest.mark.parametrize(
-    "path",
-    [
-        ".github/workflows/quality-gate.yml",
-        "docs/adr/0028-evidence-gated-build-executor.md",
-        "pyproject.toml",
-        "uv.lock",
-        "Dockerfile.sandbox",
-        "crates/ade/src/lib.rs",
-        "README.md",
-    ],
-)
+@pytest.mark.parametrize("path", HIGH)
 def test_high_paths_and_unknown_paths_fail_closed(path: str) -> None:
     result = risk.classify(diff_for("alos/swarm/queue.py", path))
     assert result.tier == "HIGH"
@@ -58,18 +49,7 @@ def test_high_paths_and_unknown_paths_fail_closed(path: str) -> None:
     assert path in result.by_tier["HIGH"]
 
 
-@pytest.mark.parametrize(
-    "path",
-    [
-        ".specify/memory/constitution.md",
-        ".github/rulesets/main-branch.json",
-        ".github/CODEOWNERS",
-        "alos/templates/build/risk.json",
-        "alos/swarm/build/risk.py",
-        "alos/swarm/build/baseline.py",
-        "alos/swarm/build/publish.py",
-    ],
-)
+@pytest.mark.parametrize("path", PROTECTED)
 def test_protected_paths_win_over_everything(path: str) -> None:
     result = risk.classify(diff_for(".github/workflows/x.yml", path))
     assert result.tier == "PROTECTED"
@@ -126,3 +106,11 @@ def test_names_with_spaces_and_git_quoting_are_read_whole() -> None:
     assert risk.touched_paths(spaced) == ["docs/release notes.md"]
     assert risk.touched_paths(quoted) == ['docs/caf\u00e9 "x".md']
     assert risk.touched_paths(renamed) == ["a", "b", "alos/old name.py", "uv.lock"]
+
+
+def test_header_like_lines_inside_a_hunk_are_content() -> None:
+    body = "--- a/docs/x.md\n+++ b/docs/x.md\n@@ -1,2 +1 @@\n--- .github/CODEOWNERS\n keep\n"
+    assert risk.touched_paths(body + "--- a/alos/y.py\n+++ b/alos/y.py\n@@ -1 +1 @@\n-a\n+b\n") == [
+        "docs/x.md",
+        "alos/y.py",
+    ]

@@ -280,7 +280,13 @@ def _run_build_job(
     if publishing and outcome.status == "passed":
         item["kind"] = job.payload.get("kind", "fix")
         item["source_ref"] = job.payload.get("source_ref", "")
-        out.update(_publish_build(job, item, out, Path(outcome.worktree), terms))
+        try:
+            out.update(_publish_build(job, item, out, Path(outcome.worktree), terms))
+        except RuntimeError:
+            # The retry rebuilds in the same attempt folders, so the kept one must go.
+            _, head = baseline.git(Path(outcome.worktree), "rev-parse", "--abbrev-ref", "HEAD")
+            baseline.remove_worktree(repo, Path(outcome.worktree), head.strip())
+            raise
     return out
 
 

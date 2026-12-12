@@ -20,6 +20,7 @@ LOOP_LABEL = "alos-loop"
 HOLD_LABEL = "do-not-merge"
 _HEADER = re.compile(r"^(?:---|\+\+\+) (.+?)(?:\t.*)?$")
 _RENAME = re.compile(r"^(?:rename|copy) (?:from|to) (.+)$")
+_HUNK = re.compile(r"^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@")
 _GIT_LINE = re.compile(r"^diff --git a/(\S+) b/(\S+)$")
 _ESCAPES = {"n": "\n", "t": "\t", '"': '"', "\\": "\\"}
 
@@ -99,8 +100,16 @@ def touched_paths(diff: str) -> list[str]:
     File headers are read whole, so names with spaces or git's quoting survive.
     """
     seen: dict[str, None] = {}
+    old = new = 0  # lines left in the current hunk; inside one nothing is a header
     for line in diff.splitlines():
-        for name in _names(line):
+        if old > 0 or new > 0:
+            old -= line[:1] in (" ", "-")
+            new -= line[:1] in (" ", "+")
+            continue
+        hunk = _HUNK.match(line)
+        if hunk:
+            old, new = (int(n) if n else 1 for n in hunk.groups())
+        for name in [] if hunk else _names(line):
             if name != "/dev/null":
                 seen.setdefault(name, None)
     return list(seen)

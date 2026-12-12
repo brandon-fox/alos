@@ -20,6 +20,7 @@ from alos.swarm.build import baseline
 from alos.swarm.build.executor import adds_test, extract_diff, run_build
 from alos.swarm.burn import build_burn_executor
 from alos.swarm.dispatcher import Ollama
+from tests.test_build_publish import FakeGitHub
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git is required")
 
@@ -306,21 +307,6 @@ def test_explicit_candidates_override_the_triage_budget(repo: Path, tmp_path: Pa
     assert res.attempts[0].candidates == 1
 
 
-class RecordingGitHub:
-    def __init__(self) -> None:
-        self.calls: list[tuple[str, str, object]] = []
-
-    def rest(self, method: str, path: str, body: object = None) -> object:
-        self.calls.append((method, path, body))
-        if method == "GET":
-            return []
-        return {"number": 9, "html_url": "u"} if path.endswith("/pulls") else {}
-
-    def graphql(self, query: str, variables: dict[str, object]) -> object:
-        self.calls.append(("GRAPHQL", query, variables))
-        return {"createCommitOnBranch": {"commit": {"oid": "c0ffee"}}}
-
-
 def publishing(repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, gh: object) -> Path:
     """An origin to base on, publishing on, a fake GitHub and a model that answers FIX."""
     origin = tmp_path / "origin.git"
@@ -344,7 +330,7 @@ def run_publishing_job(repo: Path, tmp_path: Path) -> dict[str, object]:
 def test_a_passing_build_opens_a_held_pr_when_publishing_is_on(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    gh = RecordingGitHub()
+    gh = FakeGitHub()
     origin = publishing(repo, tmp_path, monkeypatch, gh)
     (repo / "calc.py").write_text("local edit that must not be the base\n", encoding="utf-8")
     run(repo, "commit", "-qam", "unpushed")
@@ -355,7 +341,7 @@ def test_a_passing_build_opens_a_held_pr_when_publishing_is_on(
     assert out["risk"]["tier"] == "HIGH"  # calc.py sits outside every configured list
     assert out["risk"]["labels"] == ["alos-loop", "do-not-merge"]
     commit = next(c for c in gh.calls if c[0] == "GRAPHQL")[2]
-    assert commit["input"]["expectedHeadOid"] == run_out(origin, "rev-parse", "main")  # type: ignore[index]
+    assert commit["input"]["expectedHeadOid"] == run_out(origin, "rev-parse", "main")
 
 
 def test_publishing_needs_an_origin_to_base_on(
@@ -372,10 +358,11 @@ def test_a_passing_build_that_cannot_publish_fails_the_job_for_a_retry(
 ) -> None:
     from alos.swarm.build import publish
 
-    class Down(RecordingGitHub):
-        def rest(self, method: str, path: str, body: object = None) -> object:
+    class Down(FakeGitHub):
+        def rest(self, method: str, path: str, body: object = None) -> Any:
             raise publish.GitHubUnavailable("token expired")
 
     publishing(repo, tmp_path, monkeypatch, Down())
     with pytest.raises(RuntimeError, match="not published: push_unavailable"):
         run_publishing_job(repo, tmp_path)
+    assert not list((tmp_path / "home" / "worktrees" / "build").glob("*/attempt-*"))
