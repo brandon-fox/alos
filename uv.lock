@@ -177,6 +177,10 @@ dev = [
     { name = "types-networkx" },
     { name = "types-pyyaml" },
 ]
+trace = [
+    { name = "opentelemetry-exporter-otlp-proto-http" },
+    { name = "opentelemetry-sdk" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -218,6 +222,10 @@ provides-extras = ["dev"]
 dev = [
     { name = "types-networkx", specifier = ">=3.6.1.20260728" },
     { name = "types-pyyaml", specifier = ">=6.0.12.20260724" },
+]
+trace = [
+    { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.45.1" },
+    { name = "opentelemetry-sdk", specifier = ">=1.45.2" },
 ]
 
 [[package]]

@@ -80,6 +80,7 @@ class TraceDispatcher:
         deadline = time.monotonic() + timeout
         while self._queue.unfinished_tasks and time.monotonic() < deadline:
             time.sleep(0.005)
+        self._publish_overflow()  # a drop tallied after the worker's last publish
 
     def close(self, timeout: float = 5.0) -> None:
         """Deliver what is queued, then stop the worker thread."""

@@ -232,3 +232,11 @@ def test_a_failing_sink_logs_its_cause_once_at_warning(
     records = list({id(r): r for r in caplog.records}.values())
     assert [r.levelno for r in records] == [logging.WARNING, logging.DEBUG]
     assert records[0].exc_info is not None and "sink down" in str(records[0].exc_info[1])
+
+
+def test_flush_publishes_a_drop_the_worker_has_not_seen() -> None:
+    counter = _Counter()
+    disp = _dispatcher(_Sink(), telemetry=counter)
+    disp._overflow = 1  # a drop tallied after the worker's last publish
+    disp.flush()
+    assert counter.counts == {"alos_model_trace_dropped_total": 1.0}
