@@ -9,7 +9,7 @@ ALOS is two systems in one repository, and only one of them runs on its own:
 | --- | --- | --- | --- |
 | **Swarm runtime** | Pulls jobs from a SQLite queue while the PC is idle and runs them on local Ollama models: prompts, structured deliverables, and self-correcting code builds. | Runs. A daemon on the workstation has completed 900+ jobs. | `alos-governor daemon` (`alos/swarm/queue.py`) |
 | **Swarm dispatcher + feeders** | Runs a folder of independent jobs in model phases; feeders write those folders from the vault. | Runs by hand. No scheduler chains feeder, dispatcher and collect. | `alos-dispatcher <run>` (`alos/swarm/dispatcher.py`), `python -m alos.swarm.feeders` |
-| **Brain (dual loop)** | Takes a question, assembles vault context, drafts an action, evaluates its risk, executes it through MCP. | Runs in mock mode. MCP, n8n and Postgres adapters are scaffolds. | `alos ask "<query>"` (`alos/cli.py`) |
+| **Brain (dual loop)** | Takes a question, assembles vault context, drafts an action, evaluates its risk, executes it through MCP. | Runs; MCP and n8n tool calls are mocks. Audit and decision logs go to JSONL, or to Postgres through working SQLAlchemy adapters when `use_postgres_logs` is set. | `alos ask "<query>"` (`alos/cli.py`) |
 
 [`../architecture.md`](../architecture.md) describes the brain as designed. These pages describe
 what the code does.

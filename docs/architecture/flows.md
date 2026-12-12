@@ -64,8 +64,9 @@ Entering `USER_PREEMPTED` or `COOLING_CUTOFF` is a hard stop: the running job is
 (it goes back to the queue as `preempted` with its checkpoint), sandbox containers are paused and
 the model is evicted from VRAM (`HostGovernor._apply_transition_effects`).
 
-While `THROTTLED`, the loop leases only jobs for the model already loaded, so it never swaps
-models on a hot GPU (`ComputeRuntimeLoop._resolve_tier_filter`).
+While `THROTTLED` because of heat, the loop leases only jobs for the model already loaded, so it
+never swaps models on a hot GPU. For other throttle causes (desktop input) it may lease another
+tier after a five-second wait (`ComputeRuntimeLoop._resolve_tier_filter`).
 
 ## 3. Backlog staging (how work enters the queue)
 
@@ -101,8 +102,8 @@ flowchart TD
     isburn -- yes --> compose["_compose_burn_prompt<br/>workflow instructions + payload"]
     compose --> gen["generate, max 1800 tokens, 180 s"]
     gen --> files["_write_deliverable_files<br/>Markdown artifact + digest under results"]
-    files --> wt["_maybe_stage_worktree<br/>commit artifact on a branch if asked"]
-    wt --> sb["_maybe_verify_in_sandbox<br/>run in Docker sandbox if asked"]
+    files --> wt["_maybe_stage_worktree<br/>if asked: copy artifact into an<br/>alos-burn worktree, uncommitted"]
+    wt --> sb["_maybe_verify_in_sandbox<br/>test_draft only, if asked:<br/>run in Docker sandbox"]
     sb --> out(["result_json"])
     plain --> out
     rb --> out
@@ -158,10 +159,11 @@ flowchart TD
     server --> fan["fan_out: thread pool of slots"]
     fan --> job["run_job: generate with output and<br/>time caps; validate against schema;<br/>retry with the rejection reason"]
     job --> res["write out/job-id.json:<br/>ok, timeout or escalate"]
-    res --> abort{"more than 30% of first<br/>10 jobs failed?"}
+    res --> abortset["more than 30% of first 10 jobs failed?<br/>stop starting new jobs"]
+    abortset --> unload["unload model (keep_alive 0),<br/>stop dedicated server"]
+    unload --> abort{"phase aborted?"}
     abort -- yes --> aborted(["summary: aborted"])
-    abort -- no --> unload["unload model (keep_alive 0)"]
-    unload --> next{"more phases?"}
+    abort -- no --> next{"more phases?"}
     next -- yes --> phase
     next -- no --> sum(["summary.json: done"])
 ```
