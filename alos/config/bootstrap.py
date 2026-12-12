@@ -24,6 +24,44 @@ def _planner_model(cfg: ALOSConfig) -> OllamaLLMAdapter | None:
     return OllamaLLMAdapter(cfg.ollama_base_url, cfg.ollama_model, timeout=cfg.planner_timeout_s)
 
 
+def build_planner(cfg: ALOSConfig, tracer: _p.TelemetryPort | None = None) -> _uc.PlanActionUseCase:
+    """FR-4010: the one place a PlanActionUseCase is built, with the model per FR-4009."""
+    return _uc.PlanActionUseCase(tracer=tracer, llm=_planner_model(cfg))
+
+
+def _use_cases(
+    cfg: ALOSConfig,
+    vault: _p.VaultRepositoryPort,
+    memory: _p.MemoryStorePort,
+    decision_logger: _p.DecisionLoggerPort,
+    tracer: _p.TelemetryPort,
+) -> tuple[_uc.AssembleContextUseCase, _uc.PlanActionUseCase, _uc.EvaluateActionUseCase]:
+    return (
+        _uc.AssembleContextUseCase(vault, memory, tracer),
+        build_planner(cfg, tracer),
+        _uc.EvaluateActionUseCase(decision_logger=decision_logger, tracer=tracer),
+    )
+
+
+def build_dual_loop(
+    cfg: ALOSConfig,
+    *,
+    vault: _p.VaultRepositoryPort,
+    memory: _p.MemoryStorePort,
+    decision_logger: _p.DecisionLoggerPort,
+    audit_logger: _p.AuditLoggerPort,
+    mcp_gateway: _p.MCPGatewayPort,
+    tracer: _p.TelemetryPort,
+    approval_gate: _p.HumanApprovalGatePort | None = None,
+    max_attempts: int = 5,
+) -> _uc.DualLoopOrchestrator:
+    """FR-4010: build the dual-loop orchestrator for every entry point (CLI ask, container)."""
+    ctx_uc, pln_uc, ev_uc = _use_cases(cfg, vault, memory, decision_logger, tracer)
+    return _uc.DualLoopOrchestrator(
+        ctx_uc, pln_uc, ev_uc, mcp_gateway, approval_gate, audit_logger, tracer, max_attempts
+    )
+
+
 @dataclass
 class BootstrapContainer:
     """Explicit Hexagonal dependency container wired from Factor III ALOSSettings."""
@@ -66,11 +104,7 @@ class BootstrapContainer:
             if uow
             else _aud.JsonlDecisionLogAdapter(cfg.decision_log_path)
         )
-        ctx_uc = _uc.AssembleContextUseCase(vault, mem, tr)
-        pln_uc, ev_uc = (
-            _uc.PlanActionUseCase(tracer=tr, llm=_planner_model(cfg)),
-            _uc.EvaluateActionUseCase(decision_logger=dlog, tracer=tr),
-        )
+        ctx_uc, pln_uc, ev_uc = _use_cases(cfg, vault, mem, dlog, tr)
         orch = _uc.DualLoopOrchestrator(ctx_uc, pln_uc, ev_uc, mcp, approval_gate, alog, tr)
         box = cls(cfg, vault, mem, alog, dlog, mcp, tr, ctx_uc, pln_uc, ev_uc, orch)
         box._db = uow
