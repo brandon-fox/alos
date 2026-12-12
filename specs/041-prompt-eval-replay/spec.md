@@ -51,16 +51,17 @@ A queue `succeeded` only means the worker returned. In the same snapshot, 16 of 
 - **FR-4111**: Every replayed or live job gets a verdict of its own, separate from the queue state: `verified` (the evidence check for its type passed), `failed` (a check failed), or `unverified` (no check exists for its type). Success rate is `verified` divided by all jobs. `failed` and `unverified` both count against it, and the queue's `succeeded` is never counted.
 - **FR-4112**: These count as `failed` for every job type: no answer, an empty answer, an answer cut off (`done_reason` is `length`), a missing heading from the payload's `expects` list, an inner status that is not a pass (such as a `build` result of `escalated`), and a result with no artifact where the job type promises one.
 - **FR-4113**: A "nothing found" or "none" answer passes only if it shows what was checked: at least one citation of a real file and line, at the job's `head` commit, whose line contains the cited symbol. A "nothing found" with no checkable citation is `failed`, not a clean result.
-- **FR-4114**: Citations are checked mechanically. Each cited `path:line` must exist at the job's `head` commit, and the cited symbol or quoted text must appear on that line or within two lines of it. A job whose citations mostly fail (more than one in five) is `failed`.
+- **FR-4114**: Citations are checked mechanically. Each cited `path:line` must exist at the job's `head` commit, and the cited symbol or quoted text must appear on that line or within two lines of it. A job whose citations mostly fail (more than one in five) is `failed`. Payloads from the backlog feeder record `head`; other producers (`build`, ad hoc prompts) do not. For a job without `head`, citations are checked at the last `main` commit before the job's `created_at`, and the result line marks the commit as inferred. New producers must record `head`.
 - **FR-4115**: Each job type has one evidence check, kept as a small table in code:
 
 | Job type | Verified when |
 | --- | --- |
-| `spec_audit` | Every `built` or `partial` row cites a `path:line` that passes FR-4114; every `## Next build items` block parses as JSON with the fields the prompt names |
+| `spec_audit` | The answer has at least one requirement row, or an explicit empty result with a cited `path:line` per FR-4113; every `built` or `partial` row cites a `path:line` that passes FR-4114; every `## Next build items` block parses as JSON with the fields the prompt names |
 | `issue_plan` | Test names under `## Tests first` are valid Python identifiers in a file the prompt listed; `## Acceptance` holds one Given, When and Then |
-| `task_patch`, `build` | The diff applies cleanly at `head` (`git apply --check`); the tests section parses as Python; for `build`, the inner status is `passed` |
+| `task_patch` | The diff applies cleanly at `head` (`git apply --check`); the `## Tests` section parses as Python |
+| `build` | The inner status is `passed`, and the stored diff applies cleanly and changes at least one file outside `tests/` (the build prompt asks for a diff only, so there is no separate tests section) |
 | Review jobs (`review_fix` and any `*review*`) | At least one finding or one "checked" line cites a real symbol per FR-4113 and FR-4114 |
-| `test_draft` | The Python block parses and defines at least one `test_` function; on the workstation, `pytest --collect-only` finds it |
+| `test_draft` | The Python block parses (`ast.parse`, which runs nothing) and defines at least one `test_` function; on the workstation, `pytest --collect-only` finds it, run only inside the spec 030 sandbox with a 60-second timeout, because collection imports the code |
 | `bugfix` | The Python block parses and defines the function named in the prompt |
 | `security_audit` | Every rule id named in the prompt appears in the answer next to a cited line of the given code |
 | Any other type | `unverified` until a check is added |
@@ -155,6 +156,17 @@ Feature: A silent pass is a failure
     Given a test_draft answer whose Python block has a syntax error
     When the job is scored
     Then its verdict is failed with the check "does not parse"
+
+  Scenario: Audit with no content
+    Given a spec_audit answer that says "Audit complete" and has no requirement rows
+    When the job is scored
+    Then its verdict is failed with the check "no audit rows"
+
+  Scenario: Job without a recorded head commit
+    Given a review job whose payload has no head
+    When its citations are checked
+    Then they are checked at the last main commit before the job was created
+    And the result marks the commit as inferred
 
   Scenario: Unknown job type
     Given a job type with no evidence check
