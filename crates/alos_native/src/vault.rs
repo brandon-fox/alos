@@ -28,10 +28,12 @@ pub struct PyObsidianNote {
     /// Full path the note was read from.
     #[pyo3(get)]
     pub file_path: String,
-    /// Body text with the frontmatter block removed and outer whitespace trimmed.
+    /// Body text with any frontmatter block removed. Outer whitespace is trimmed only
+    /// when a frontmatter block is found.
     #[pyo3(get)]
     pub content: String,
-    /// Frontmatter `tags` first, then inline `#tags` from the body, without duplicates.
+    /// Frontmatter `tags` first (duplicates kept), then inline `#tags` from the body that
+    /// are not already present.
     #[pyo3(get)]
     pub tags: Vec<String>,
     /// Targets of `[[links]]` with any `|alias` and `#heading` removed, first seen first.

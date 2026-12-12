@@ -1,7 +1,9 @@
 //! Rust fast paths for ALOS, loaded from Python as the `alos_native` extension module.
 //!
 //! Each class here has a pure-Python twin in `alos/native/fallback.py` (or in the memory
-//! modules), and `alos/native/bridge.py` picks the Rust class when the wheel is installed.
+//! modules). `alos/native/bridge.py` picks the Rust safety evaluator, journal writer and
+//! BM25 indexer when the wheel is installed; the vault and graph callers import their
+//! classes directly and fall back on their own.
 //! Both sides must return the same results; `tests/` checks that differentially.
 //!
 //! | Module | Python class | Used by |

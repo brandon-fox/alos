@@ -8,10 +8,10 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::Mutex;
 
-/// Appends one JSON record per line to a file, serialised by an in-process lock.
+/// Appends one JSON record per line to a file, serialised by a per-instance lock.
 ///
-/// The lock only orders writers inside one process. Separate processes rely on the OS
-/// append mode, which keeps short single-line writes whole.
+/// The lock orders calls on this writer only. Separate writer instances and processes do
+/// not share it, so whole-record writes across them are not guaranteed.
 #[pyclass]
 pub struct FastAuditJournalWriter {
     file_path: String,
