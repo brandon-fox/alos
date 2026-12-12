@@ -7,9 +7,8 @@ Constitution: Article I §1, Article II §3, Article III §1
 from __future__ import annotations
 
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import alos.application.use_cases as _uc
 from alos.application.ports.outbound import HumanApprovalGatePort
 from alos.core.config import ALOSConfig
 from alos.core.context_assembler import ContextAssembler
@@ -24,6 +23,9 @@ from alos.integrations.mcp_gateway import MCPGateway
 from alos.logs.decision_log import DecisionLogger
 from alos.logs.system_audit import SystemAuditLogger
 from alos.logs.telemetry import TelemetryTracer, global_tracer
+
+if TYPE_CHECKING:
+    from alos.application.use_cases import DualLoopOrchestrator
 
 
 class _Bridge:
@@ -89,14 +91,28 @@ class ALOSStateGraph:
             else DecisionLogger(log_file_path=decision_log_path or self.config.decision_log_path)
         )
 
+    def _orchestrator(self) -> DualLoopOrchestrator:
+        """FR-4010: take the dual loop from the composition root, wired with this graph's ports."""
+        # Lazy import: alos.config.bootstrap imports alos.core.config, which loads this package.
+        from alos.config.bootstrap import build_dual_loop
+
+        b, ca = _Bridge(self), self.context_assembler
+        return build_dual_loop(
+            self.config,
+            vault=ca,
+            memory=ca,
+            decision_logger=b,
+            audit_logger=b,
+            mcp_gateway=self.mcp_gateway,
+            tracer=self.tracer,
+            approval_gate=self.approval_gate,
+            max_attempts=self.MAX_SELF_CORRECTION_ATTEMPTS,
+        )
+
     def run(self, user_query: str) -> dict[str, Any]:
         """Execute dual-loop reasoning via Ring 2 DualLoopOrchestrator (Strangler-Fig)."""
         with self.tracer.span("state_graph.run", tags={"query_length": len(user_query)}) as root:
-            tr, b, ca = self.tracer, _Bridge(self), self.context_assembler
-            c_uc, p_uc = _uc.AssembleContextUseCase(ca, ca, tr), _uc.PlanActionUseCase(tracer=tr)
-            e_uc = _uc.EvaluateActionUseCase(decision_logger=b, tracer=tr)
-            args = (c_uc, p_uc, e_uc, self.mcp_gateway, self.approval_gate, b, tr)
-            res = _uc.DualLoopOrchestrator(*args, self.MAX_SELF_CORRECTION_ATTEMPTS).run(user_query)
+            res = self._orchestrator().run(user_query)
             res["final_action"] = res["final_action"].model_dump(mode="json")
             res["evaluation"] = res["evaluation"].model_dump(mode="json")
             if res.get("result") is not None:
