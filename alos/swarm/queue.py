@@ -725,6 +725,26 @@ def _generation_trace(reply: JobResult, opts: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+MAX_NUM_CTX = 16_384
+_CHARS_PER_TOKEN_FLOOR = 3  # conservative: code and prose run about 3.5 to 4 characters a token
+_CTX_HEADROOM_TOKENS = 256
+
+
+def _fitting_num_ctx(loaded_ctx: int, prompt: str, num_predict: int) -> int:
+    """Context size that holds the prompt plus the answer budget.
+
+    Keeps the loaded size when it already fits, so a short prompt never reloads the model.
+    Otherwise rounds the estimate up to a 1,024 multiple, capped at ``MAX_NUM_CTX``; a prompt
+    past the cap still shows up as ``fits_context: false`` in the trace.
+    """
+    if loaded_ctx <= 0:
+        return 0  # nothing loaded: leave the server default rather than guess a size
+    needed = len(prompt) // _CHARS_PER_TOKEN_FLOOR + num_predict + _CTX_HEADROOM_TOKENS
+    if loaded_ctx >= needed:
+        return loaded_ctx
+    return min(MAX_NUM_CTX, -(-needed // 1024) * 1024)
+
+
 def default_prompt_executor(
     job: LeasedJob, client: Ollama, cancel_event: threading.Event
 ) -> dict[str, Any]:
@@ -743,13 +763,16 @@ def default_prompt_executor(
     model = str(job.payload.get("model") or active_entry.get("name") or fallback_default)
     if is_embedding_model(model, job.model_tier):
         return _execute_embed_prompt(job, client, model, cancel_event)
+    prompt = str(job.payload.get("prompt", "Summarize status."))
     opts: dict[str, Any] = {"num_predict": int(job.payload.get("max_tokens", 512))}
-    ctx_len = int(active_entry.get("context_length", 0) or 0)
-    if ctx_len > 0:
-        opts["num_ctx"] = ctx_len
+    num_ctx = _fitting_num_ctx(
+        int(active_entry.get("context_length", 0) or 0), prompt, opts["num_predict"]
+    )
+    if num_ctx > 0:
+        opts["num_ctx"] = num_ctx
     reply = client.generate(
         model,
-        str(job.payload.get("prompt", "Summarize status.")),
+        prompt,
         options=opts,
         timeout=float(job.payload.get("timeout_s", 60.0)),
         think=bool(job.payload.get("think", False)),
