@@ -40,3 +40,11 @@ def test_context_growth_is_capped() -> None:
         make_job({"prompt": "x" * 200_000, "max_tokens": 512}), client, threading.Event()
     )
     assert _sent_num_ctx(client) == MAX_NUM_CTX
+
+
+def test_a_larger_loaded_context_is_never_shrunk() -> None:
+    client = FakeOllama(FULL, context_length=32_768)
+    default_prompt_executor(
+        make_job({"prompt": "x" * 200_000, "max_tokens": 512}), client, threading.Event()
+    )
+    assert _sent_num_ctx(client) == 32_768

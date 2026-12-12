@@ -742,7 +742,7 @@ def _fitting_num_ctx(loaded_ctx: int, prompt: str, num_predict: int) -> int:
     needed = len(prompt) // _CHARS_PER_TOKEN_FLOOR + num_predict + _CTX_HEADROOM_TOKENS
     if loaded_ctx >= needed:
         return loaded_ctx
-    return min(MAX_NUM_CTX, -(-needed // 1024) * 1024)
+    return max(loaded_ctx, min(MAX_NUM_CTX, -(-needed // 1024) * 1024))
 
 
 def default_prompt_executor(
