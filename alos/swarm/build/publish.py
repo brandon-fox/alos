@@ -2,11 +2,7 @@
 
 The commit is created through the GitHub API (``createCommitOnBranch``) with the
 maintainer's existing ``gh`` login, so GitHub signs it and authors it as the noreply
-identity; no key, passphrase or agent is needed on the host (spec 039 V3). Nothing is
-pushed with git.
-
-Not here yet: the post-merge watch, auto-hold and revert PR (User Story 4). Until they
-land, the caller keeps every loop PR on ``do-not-merge`` unless the maintainer opts in.
+identity; no key, passphrase or agent is needed on the host (spec 039 V3).
 
 Spec: specs/039-self-correcting-build-executor/spec.md (FR-3909, FR-3910, FR-3912)
 """

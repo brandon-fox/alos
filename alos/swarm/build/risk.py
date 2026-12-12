@@ -1,12 +1,8 @@
 """Risk classifier: the paths a diff touches decide how much evidence a merge needs.
 
-LOW merges on the baseline alone. HIGH needs the HIGH checks (workflow audit, pinned
-actions, lock check, dependency review, cross-family reviewer); until those exist a HIGH
-PR is held with ``do-not-merge``. PROTECTED paths define the gate itself, so a PR that
-touches one always waits for the maintainer. A path no list names is HIGH: unknown
-territory fails closed.
-
-The path lists live in ``alos/templates/build/risk.json``, which is itself PROTECTED.
+LOW merges on the baseline alone; HIGH is held with ``do-not-merge`` until the HIGH checks
+exist; PROTECTED always waits for the maintainer. A path no list names is HIGH. The lists
+live in ``alos/templates/build/risk.json``, which is itself PROTECTED.
 
 Spec: specs/039-self-correcting-build-executor/spec.md (FR-3908, User Story 3)
 """
