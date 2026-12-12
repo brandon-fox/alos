@@ -21,6 +21,7 @@ from alos.swarm.build.executor import adds_test, extract_diff, run_build
 from alos.swarm.burn import build_burn_executor
 from alos.swarm.dispatcher import Ollama
 from tests.test_build_publish import FakeGitHub
+from tests.test_build_publish import run as run_out
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git is required")
 
@@ -44,12 +45,6 @@ ITEM = {
 def run(repo: Path, *args: str) -> None:
     code, out = baseline.git(repo, *args)
     assert code == 0, out
-
-
-def run_out(repo: Path, *args: str) -> str:
-    code, out = baseline.git(repo, *args)
-    assert code == 0, out
-    return out.strip()
 
 
 @pytest.fixture

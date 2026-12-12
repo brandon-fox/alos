@@ -1,7 +1,4 @@
-"""Publisher: API commit, branch naming, PR body, labels and the merge cap, on a fake GitHub.
-
-Spec: specs/039-self-correcting-build-executor/spec.md (FR-3909, FR-3910, FR-3912)
-"""
+"""Spec 039 publisher (FR-3909, FR-3910, FR-3912) on a fake GitHub."""
 
 from __future__ import annotations
 
@@ -79,7 +76,6 @@ class FakeGitHub:
 
 
 def low() -> risk.RiskResult:
-    """LOW by config; the fixture's paths sit at the root, so a config names them LOW."""
     cfg = risk.RiskConfig(protected=(), high=(), low=("calc.py", "tests/", "old.py"))
     paths = ("calc.py", "tests/test_calc.py", "old.py")
     return risk.classify("".join(f"--- a/{p}\n+++ b/{p}\n" for p in paths), cfg)
@@ -119,9 +115,7 @@ def test_opens_a_pr_through_the_api(worktree: Path) -> None:
     assert commit_input["message"]["headline"] == "fix: add() subtracts"
     assert commit_input["fileChanges"]["deletions"] == [{"path": "old.py"}]
     pr = gh.calls[3][2]
-    assert (
-        pr["base"] == "main" and pr["head"] == res.branch and pr["title"] == "fix: add() subtracts"
-    )
+    assert (pr["base"], pr["head"], pr["title"]) == ("main", res.branch, "fix: add() subtracts")
     assert "Attempts: 2" in pr["body"] and "LOW" in pr["body"] and "mechanical" in pr["body"]
     assert "specs/x/spec.md#fr-1" in pr["body"]
     assert str(worktree) not in pr["body"]

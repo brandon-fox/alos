@@ -239,6 +239,7 @@ def add_feed_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def register_feed_parser(sub: Any) -> None:
+    """Add the ``feed`` subcommand to a queue CLI subparser set."""
     feed_p = sub.add_parser("feed", help="Queue a review or spec audit for every changed repo file")
     add_feed_arguments(feed_p)
 
@@ -246,6 +247,7 @@ def register_feed_parser(sub: Any) -> None:
 def build_feed_fn(
     args: argparse.Namespace, paths: RuntimePaths, db_url: str
 ) -> Callable[[], dict[str, Any]]:
+    """Return a no-argument feeder run, for the daemon to call between jobs."""
     repos = parse_repo_mappings(args.feed_repos)
     max_jobs = int(args.feed_max_jobs)
 
@@ -256,6 +258,7 @@ def build_feed_fn(
 
 
 def run_feed_cli(args: argparse.Namespace, paths: RuntimePaths, db_url: str) -> int:
+    """Run the feeders once and print the result; exit 2 on a bad repo mapping."""
     try:
         feed = build_feed_fn(args, paths, db_url)
     except ValueError as exc:

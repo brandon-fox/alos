@@ -1,7 +1,4 @@
-"""Risk classifier over fixture diffs.
-
-Spec: specs/039-self-correcting-build-executor/spec.md (FR-3908, User Story 3)
-"""
+"""Spec 039 risk classifier (FR-3908, User Story 3) over fixture diffs."""
 
 from __future__ import annotations
 
@@ -110,7 +107,5 @@ def test_names_with_spaces_and_git_quoting_are_read_whole() -> None:
 
 def test_header_like_lines_inside_a_hunk_are_content() -> None:
     body = "--- a/docs/x.md\n+++ b/docs/x.md\n@@ -1,2 +1 @@\n--- .github/CODEOWNERS\n keep\n"
-    assert risk.touched_paths(body + "--- a/alos/y.py\n+++ b/alos/y.py\n@@ -1 +1 @@\n-a\n+b\n") == [
-        "docs/x.md",
-        "alos/y.py",
-    ]
+    got = risk.touched_paths(body + "--- a/alos/y.py\n+++ b/alos/y.py\n@@ -1 +1 @@\n-a\n+b\n")
+    assert got == ["docs/x.md", "alos/y.py"]
