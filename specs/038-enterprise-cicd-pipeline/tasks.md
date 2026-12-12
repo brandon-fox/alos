@@ -54,6 +54,16 @@
 
 ---
 
+## Phase 6: Merge Flow Without Rebase Churn & Stacked PRs (Priority: P1, amended 2026-12-12)
+
+**Goal (`[US5]`)**: FR-014..FR-018.
+
+- [x] T016 [P] [US5] RED meta-tests in `tests/test_github_workflows.py` and `tests/test_sync_github_governance.py` for FR-014..FR-018
+- [x] T017 [US5] `quality-gate.yml` (no base filter, pr-size 300/600, PR body traceability step), `auto-merge.yml` (rebase opt-in, PAT warning), `main-branch.json` (strict off), `pyproject.toml` (C90), PR template, `GIT_WORKFLOW.md` § Merge Flow / Stacks / PR Size
+- [ ] T018 [US5] Brandon applies the ruleset change and `PR_QUEUE_TOKEN` (manual), then verifies one native stack of two PRs lands with auto-merge
+
+---
+
 ## Dependencies & Execution Flow
 
 - **`PR-01` (SpecKit `038` + ADRs `0026`–`0027`)** -> **`PR-02` (Local hooks, `Cargo.lock`/`deny.toml`, `mkdocs`, `.dockerignore`, non-root `Dockerfile`)** -> **`PR-03` (Consolidated cached `quality-gate.yml` + `ci-merge-gate` + `pr-automation.yml` + OSS templates)** -> **`PR-04` (`release-please` + `maturin`/`sccache`/GHCR/SLSA + `nightly-health.yml`)** -> **`PR-05` (Declarative `.github/rulesets/*.json` + collaborator sentinel + `@mocked`/`@live` Behave + live ruleset cutover)**.

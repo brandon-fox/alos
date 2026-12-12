@@ -70,6 +70,31 @@ As an OSS user and release maintainer, I want `googleapis/release-please-action`
 2. **Given** a merged `chore(main): release X.Y.Z` PR (or `workflow_dispatch` release cut), **When** `release-please` outputs `release_created == 'true'` and invokes `release-packaging.yml` via `workflow_call`, **Then** cross-OS `maturin` wheels (`linux`, `windows`, `macos`), Python sdist, multi-arch non-root GHCR images, CycloneDX SBOMs, `SHA256SUMS.txt`, and SLSA provenance attestations are built, smoke-tested in clean venvs, and attached to the GitHub Release.
 3. **Given** `nightly-health.yml` running on daily/weekly schedules, **When** the 3-OS (`ubuntu`, `windows`, `macos`) × Python (`3.11`–`3.13`) matrix, `maturin` wheel smoke, locked `uv export --frozen` `pip-audit`, `cargo-deny`, benchmarks, and ruleset drift checks run, **Then** any failure opens or updates a single deduplicated health issue per category.
 
+### User Story 5 - Merges Flow Without Rebase Churn; Work Ships as Small Stacked PRs (Priority: P1)
+
+Amended 2026-12-12. On 2026-12-12 PRs 274/275/276 were re-opened as 277/279 after branch renames, 279 sat 6 commits behind `main` with auto-merge on, 282 was force-pushed by the bot rebase mid-review and then needed a manual update merge, and 289 is blocked on one unresolved bot review thread. GitHub merge queue is not offered on user-owned repositories (public org repos only), so the up-to-date requirement is the bottleneck.
+
+```gherkin
+Feature: merge flow without a merge queue
+  Scenario: a green PR behind main still merges
+    Given main requires ci-merge-gate but not an up-to-date branch
+    When a PR's ci-merge-gate passes while main has moved on
+    Then auto-merge squashes it without a rebase or a second CI run
+  Scenario: a stacked PR gets CI
+    Given a PR whose base is its parent PR's branch
+    When it is opened or pushed
+    Then Quality Gate runs and reports ci-merge-gate on it
+  Scenario: an oversized or untraced PR fails early
+    Given a PR over 600 counted lines, a function over complexity 12, or a body line still saying TODO
+    Then pr-size, python-static or pr-governance fails with the fix in the message
+  Scenario: missing merge token is visible
+    Given PR_QUEUE_TOKEN is unset
+    When Auto Merge runs
+    Then it warns that push-to-main workflows will not start
+```
+
+**Kill criteria (Brandon judges, by 2027-01-09)**: re-enable `strict_required_status_checks_policy` (or move the repo to a free org for merge queue) if `main` goes red from two individually green PRs more than once in two weeks; raise the 600-line hard limit if more than a quarter of non-bot PRs need splitting for size alone; drop the PR body check if it fails more than one PR in five for formatting rather than missing links.
+
 ### Edge Cases
 
 - **Fork PR Read-Only `GITHUB_TOKEN`**: Write-permission steps (`labeler`, SpecKit PR digest comment, `dependency-review` comments) check `head.repo.full_name == github.repository` so external OSS contributors never fail CI on token permissions.
@@ -95,6 +120,11 @@ As an OSS user and release maintainer, I want `googleapis/release-please-action`
 - **FR-011 (Release Please Lockstep SemVer Cuts & SLSA Provenance)**: Repository MUST configure `googleapis/release-please-action` via `release-please-config.json` + `.release-please-manifest.json` (`extra-files` syncing `pyproject.toml`, `crates/alos_native/Cargo.toml`, `sonar-project.properties`, `CITATION.cff`, and additive `CHANGELOG.md`; retiring `post-merge-pipeline.yml`'s destructive `generate-changelog` job), chaining via `workflow_call` into `release-packaging.yml` to publish cross-OS `PyO3/maturin-action` wheels, sdist, multi-arch GHCR images, CycloneDX SBOMs, `SHA256SUMS.txt`, and `actions/attest-build-provenance` SLSA attestations.
 - **FR-012 (Consolidated Nightly Multi-OS Build, Benchmark & Drift Sweep)**: `nightly-health.yml` MUST run `ubuntu-latest`, `windows-latest`, and `macos-latest` × Python `3.11`–`3.13` tests + native wheel install smoke, locked `uv export --frozen` `pip-audit`, compiled native benchmarks (without `|| true`), `sync_github_governance.py --check`, `Main Guardian` push/schedule workflow health (fixing literal `\\n` rendering), and `actions/stale` with aligned `wip`/`do-not-merge`/`stacked`/`automated` exemptions.
 - **FR-013 (Mocked + Live BDD & Meta-Test Verification)**: All consolidated workflow invariants, lockstep manifest parity, ruleset/collaborator drift checks, and Draft PR promotion gates MUST be verified via `tests/test_github_workflows.py`, `pytest-bdd` (`tests/features/13_enterprise_cicd_governance.feature`), and `behave` (`features/enterprise_cicd_pipeline.feature`) covering both `@mocked` and `@live` scenarios.
+- **FR-014 (Stacked PR CI)**: `quality-gate.yml` MUST run `pull_request` for every base branch so stacked PRs (base = parent branch) report `ci-merge-gate`; stacks use GitHub's native stacked pull requests.
+- **FR-015 (No Up-To-Date Requirement)**: `main-branch.json` MUST set `strict_required_status_checks_policy: false`; `auto-merge.yml` bot rebases (`signed-rebase-on-update`, queue rebase) MUST run only when repository variable `ALOS_REBASE_QUEUE == 'true'`.
+- **FR-016 (PR Size & Complexity Limits)**: `pr-size` MUST warn above `300` and fail above `600` non-lockfile lines; ruff MUST enforce `C90` with `max-complexity = 12` (today's worst case), ratcheted down only.
+- **FR-017 (PR Body Traceability)**: `pr-governance` MUST read the live PR body and fail when `**SpecKit Feature**`, `**Issue**` or `**Stack Parent**` is missing or still `TODO`; Dependabot, release-please and `autofix/` PRs are exempt.
+- **FR-018 (Merge Token Visibility)**: `auto-merge.yml` MUST warn when `PR_QUEUE_TOKEN` is unset, because merges made with `GITHUB_TOKEN` start no push-to-`main` workflows.
 
 ### Key Entities
 
@@ -110,7 +140,7 @@ As an OSS user and release maintainer, I want `googleapis/release-please-action`
 - **SC-001 (Speed & Consolidation)**: Total workflow file count drops from 18 to **7**, per-PR VM spawns drop by `>= 50%` (consolidating 8 Python/governance/bot VMs into 2 cached jobs), and warm static checks execute in `< 20s`.
 - **SC-002 (Zero-Bypass Main & Draft Protection)**: `0` unvetted Draft PRs promote before `ci-merge-gate` passes, `1` approval is enforced on non-human PRs, `0` security steps use `continue-on-error: true` or `|| true`, `100%` of fork PRs run without write-token failures, and `sync_github_governance.py --check` reports `0` ruleset drift against live `brandon-fox/alos`.
 - **SC-003 (Enterprise Release & Supply Chain)**: `release-please` maintains lockstep versions across all 4 manifests + `CHANGELOG.md`, and `release-packaging.yml` produces clean-venv-verified cross-OS `maturin` wheels, non-root GHCR images, `SHA256SUMS.txt`, CycloneDX SBOMs, and verifiable SLSA OIDC provenance attestations (`v0.1.0` inaugural release).
-- **SC-004 (DRY Zero-Bloat Footprint)**: Zero bespoke CI framework packages are added under `alos/`, every PR slice stays within `200–360` non-lockfile LOC (`<= 1,000` hard gate), and `>= 90%` dual-OS branch + `@mocked`/`@live` BDD coverage passes cleanly.
+- **SC-004 (DRY Zero-Bloat Footprint)**: Zero bespoke CI framework packages are added under `alos/`, every PR slice stays within `<= 300` non-lockfile LOC (`<= 600` hard gate, FR-016), and `>= 90%` dual-OS branch + `@mocked`/`@live` BDD coverage passes cleanly.
 
 ## Assumptions
 

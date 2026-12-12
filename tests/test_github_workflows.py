@@ -201,3 +201,44 @@ def test_vetted_automerge_signed_rebase_and_autofix_consolidation() -> None:
 
     signing_action = Path(".github/actions/setup-git-signing/action.yml").read_text("utf-8")
     assert "gpg.format" in signing_action and "commit.gpgsign" in signing_action
+
+
+@pytest.mark.meta
+def test_quality_gate_runs_for_stacked_prs_and_tightens_pr_size() -> None:
+    """Spec 038 FR-014/FR-016: stacked PRs (base != main) get CI; size limits 300/600."""
+    parsed = yaml.safe_load((WORKFLOWS_DIR / "quality-gate.yml").read_text(encoding="utf-8"))
+    triggers = parsed.get("on", parsed.get(True, {}))
+    pr_trigger = triggers["pull_request"] or {}
+    assert "branches" not in pr_trigger, "a branches filter skips CI on stacked PRs"
+    size = parsed["jobs"]["pr-size"].get("with", {})
+    assert size.get("soft-limit") == 300
+    assert size.get("hard-limit") == 600
+
+
+@pytest.mark.meta
+def test_pr_governance_checks_live_pr_body_traceability() -> None:
+    """Spec 038 FR-017: pr-governance validates spec, issue and stack-parent lines."""
+    parsed = yaml.safe_load((WORKFLOWS_DIR / "quality-gate.yml").read_text(encoding="utf-8"))
+    steps = parsed["jobs"]["pr-governance"]["steps"]
+    body_steps = [s for s in steps if s.get("name") == "Validate PR body traceability"]
+    assert len(body_steps) == 1
+    step = body_steps[0]
+    assert step.get("if") == "github.event_name == 'pull_request'"
+    run = step["run"]
+    for marker in ("SpecKit Feature", "Issue", "Stack Parent", "gh api"):
+        assert marker in run
+    template = Path(".github/PULL_REQUEST_TEMPLATE.md").read_text(encoding="utf-8")
+    for marker in ("**SpecKit Feature**:", "**Issue**:", "**Stack Parent**:"):
+        assert marker in template
+
+
+@pytest.mark.meta
+def test_rebase_automation_is_opt_in_and_missing_pat_is_reported() -> None:
+    """Spec 038 FR-015/FR-018: rebase jobs run only when ALOS_REBASE_QUEUE is on."""
+    auto_merge = (WORKFLOWS_DIR / "auto-merge.yml").read_text(encoding="utf-8")
+    parsed = yaml.safe_load(auto_merge)
+    jobs = parsed["jobs"]
+    assert "vars.ALOS_REBASE_QUEUE == 'true'" in jobs["signed-rebase-on-update"]["if"]
+    queue_steps = [s for s in jobs["rebase-queue"]["steps"] if s.get("id") == "queue_rebase"]
+    assert queue_steps and "vars.ALOS_REBASE_QUEUE == 'true'" in queue_steps[0]["if"]
+    assert "PR_QUEUE_TOKEN is not set" in auto_merge

@@ -5,8 +5,8 @@
 name: Quality Gate
 
 on:
+  # No base-branch filter: stacked PRs target their parent branch and still need ci-merge-gate.
   pull_request:
-    branches: [main]
   merge_group:
   push:
     branches: [main]
@@ -26,6 +26,9 @@ jobs:
       contents: read
       pull-requests: read
     uses: brandon-fox/.github/.github/workflows/pr-size-guard.yml@093fbcf217975354790f21e30f7ce4e4061d35c2 # main
+    with:
+      soft-limit: 300
+      hard-limit: 600
 
   pr-governance:
     name: pr-governance
@@ -66,6 +69,37 @@ jobs:
             echo "::error::Branch '$HEAD_REF' must use an allowed trunk-based prefix (feat/, fix/, chore/, docs/, ci/, refactor/, test/, build/, perf/, release/, hotfix/, stack/, NNN-*). Rename the branch (git branch -m feat/<slug>), push it, and reopen the PR from it. See GIT_WORKFLOW.md#branch-naming."
             exit 1
           fi
+
+      - name: Validate PR body traceability
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -euo pipefail
+          case "$PR_AUTHOR" in dependabot\[bot\]|github-actions\[bot\]) exit 0 ;; esac
+          case "$HEAD_REF" in dependabot/*|autofix/*|release-please--*) exit 0 ;; esac
+          # Read the live body so "edit the body, then re-run failed jobs" works.
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.body // ""' > pr_body.md
+          python3 - <<'PY'
+          import re, sys
+          body = open("pr_body.md", encoding="utf-8").read()
+          rules = {
+              "SpecKit Feature": r"specs/\d{3}-[a-z0-9-]+|N/A",
+              "Issue": r"#\d+|N/A",
+              "Stack Parent": r"#\d+|none",
+          }
+          errors = []
+          for label, pattern in rules.items():
+              m = re.search(rf"\*\*{label}\*\*:\s*(.+)", body)
+              if not m or not re.search(rf"`?({pattern})", m.group(1)) or "TODO" in m.group(1):
+                  errors.append(f"**{label}**: must match {pattern}")
+          for e in errors:
+              print(f"::error::PR body traceability: {e}. Fill .github/PULL_REQUEST_TEMPLATE.md, then re-run failed jobs.")
+          sys.exit(1 if errors else 0)
+          PY
 
       - name: Validate First-ADE axioms & commit signatures
         if: github.event_name != 'merge_group'
