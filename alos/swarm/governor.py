@@ -131,13 +131,9 @@ DEFAULT_MODEL_TIERS: dict[str, ModelTierSpec] = {
         model="qwen3-coder:30b",
         slots=1,
         num_ctx=8192,
-        fallback_models=(
-            "gemma4:12b",
-            "qwen2.5-coder:7b-instruct",
-            "qwen2.5-coder:3b",
-            "qwen2.5-coder:1.5b",
-            "qwen2.5-coder:0.5b",
-        ),
+        # Floor at 12b: below it the output is no better than fast_coder's, so an
+        # architect job should fail visibly rather than succeed on a small coder.
+        fallback_models=("gemma4:12b",),
     ),
     "embed": ModelTierSpec(
         tier="embed", model="nomic-embed-text:latest", slots=4, num_ctx=8192, kv_cache_type="f16"
