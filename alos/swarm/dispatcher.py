@@ -32,7 +32,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from alos.adapters.outbound.llm.ollama_host import OllamaHost, resolve_base_url, serve
+from alos.adapters.outbound.llm.ollama_host import (
+    OllamaHost,
+    default_keep_alive,
+    resolve_base_url,
+    serve,
+)
 from alos.domain.inference import JobResult
 
 # Kept for callers that import these names from here; the adapter owns both.
@@ -234,7 +239,7 @@ def request_body(
     body: dict[str, Any] = {
         "model": worker.entry["model"],
         "prompt": prompt,
-        "keep_alive": "10m",
+        "keep_alive": default_keep_alive(),
         "options": {
             "num_predict": int(cfg["max_tokens"]),
             "num_ctx": int(worker.entry.get("num_ctx", 8192)),
