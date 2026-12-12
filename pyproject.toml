@@ -9,6 +9,7 @@ include = ["alos*"]
 [tool.setuptools.package-data]
 "alos.templates.vault" = ["*.md"]
 "alos.templates.backlog" = ["*.json"]
+"alos.templates.build" = ["*.json"]
 
 [project]
 name = "alos"

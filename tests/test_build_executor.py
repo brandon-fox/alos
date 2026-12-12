@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from alos.runtime import RuntimePaths
+from alos.swarm import burn as burn_mod
 from alos.swarm import queue as queue_mod
 from alos.swarm.build import baseline
 from alos.swarm.build.executor import adds_test, extract_diff, run_build
@@ -41,6 +42,12 @@ ITEM = {
 def run(repo: Path, *args: str) -> None:
     code, out = baseline.git(repo, *args)
     assert code == 0, out
+
+
+def run_out(repo: Path, *args: str) -> str:
+    code, out = baseline.git(repo, *args)
+    assert code == 0, out
+    return out.strip()
 
 
 @pytest.fixture
@@ -296,3 +303,62 @@ def test_explicit_candidates_override_the_triage_budget(repo: Path, tmp_path: Pa
     model = Scripted("plan", NO_MATCH)
     res = run_build(item, repo, tmp_path / "work", model, attempts=1, candidates=1)
     assert res.attempts[0].candidates == 1
+
+
+class RecordingGitHub:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str, object]] = []
+
+    def rest(self, method: str, path: str, body: object = None) -> object:
+        self.calls.append((method, path, body))
+        if method == "GET":
+            return []
+        return {"number": 9, "html_url": "u"} if path.endswith("/pulls") else {}
+
+    def graphql(self, query: str, variables: dict[str, object]) -> object:
+        self.calls.append(("GRAPHQL", query, variables))
+        return {"createCommitOnBranch": {"commit": {"oid": "c0ffee"}}}
+
+
+def test_a_passing_build_opens_a_held_pr_when_publishing_is_on(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    origin = tmp_path / "origin.git"
+    run(tmp_path, "clone", "-q", "--bare", str(repo), str(origin))
+    run(repo, "remote", "add", "origin", str(origin))
+    (repo / "calc.py").write_text("local edit that must not be the base\n", encoding="utf-8")
+    run(repo, "commit", "-qam", "unpushed")
+    monkeypatch.setenv("ALOS_BUILD_UNSANDBOXED", "1")
+    monkeypatch.setenv("ALOS_BUILD_PUBLISH", "1")
+    monkeypatch.delenv("ALOS_BUILD_AUTOMERGE", raising=False)
+    gh = RecordingGitHub()
+    monkeypatch.setattr(burn_mod, "github_client", lambda: gh)
+
+    def fake_generate(job: object, _client: object, _cancel: object) -> dict[str, object]:
+        return {"response": FIX, "model": "fake", "done_reason": "stop", "trace": {}}
+
+    monkeypatch.setattr(queue_mod, "default_prompt_executor", fake_generate)
+    job = build_job(repo)
+    job = queue_mod.LeasedJob(**{**job.__dict__, "repo_slug": "octo/fixture"})
+    out = build_burn_executor(RuntimePaths.resolve(str(tmp_path / "home")))(
+        job, Ollama("http://127.0.0.1:1"), threading.Event()
+    )
+    assert out["status"] == "passed"
+    assert out["publish"]["status"] == "opened", out["publish"]
+    assert out["publish"]["branch"] == "fix/loop-build-1"
+    assert out["risk"]["tier"] == "HIGH"  # calc.py sits outside every configured list
+    assert out["risk"]["labels"] == ["alos-loop", "do-not-merge"]
+    commit = next(c for c in gh.calls if c[0] == "GRAPHQL")[2]
+    base = run_out(origin, "rev-parse", "main")
+    assert commit["input"]["expectedHeadOid"] == base  # type: ignore[index]
+
+
+def test_publishing_needs_an_origin_to_base_on(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ALOS_BUILD_UNSANDBOXED", "1")
+    monkeypatch.setenv("ALOS_BUILD_PUBLISH", "1")
+    with pytest.raises(RuntimeError, match="origin main"):
+        build_burn_executor(RuntimePaths.resolve(str(tmp_path / "home")))(
+            build_job(repo), Ollama("http://127.0.0.1:1"), threading.Event()
+        )

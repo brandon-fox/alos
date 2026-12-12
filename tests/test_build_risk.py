@@ -1,0 +1,119 @@
+"""Risk classifier over fixture diffs.
+
+Spec: specs/039-self-correcting-build-executor/spec.md (FR-3908, User Story 3)
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from alos.swarm.build import risk
+
+
+def diff_for(*paths: str) -> str:
+    parts = []
+    for path in paths:
+        parts.append(
+            f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-a\n+b\n"
+        )
+    return "".join(parts)
+
+
+@pytest.mark.parametrize(
+    "paths",
+    [
+        ("alos/swarm/queue.py",),
+        ("tests/test_queue.py", "alos/swarm/queue.py"),
+        ("docs/swarm.md",),
+        ("specs/039-self-correcting-build-executor/tasks.md",),
+    ],
+)
+def test_low_paths(paths: tuple[str, ...]) -> None:
+    result = risk.classify(diff_for(*paths))
+    assert result.tier == "LOW"
+    assert result.labels == ("alos-loop",)
+    assert result.auto_merge_eligible
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".github/workflows/quality-gate.yml",
+        "docs/adr/0028-evidence-gated-build-executor.md",
+        "pyproject.toml",
+        "uv.lock",
+        "Dockerfile.sandbox",
+        "crates/ade/src/lib.rs",
+        "README.md",
+    ],
+)
+def test_high_paths_and_unknown_paths_fail_closed(path: str) -> None:
+    result = risk.classify(diff_for("alos/swarm/queue.py", path))
+    assert result.tier == "HIGH"
+    assert "do-not-merge" in result.labels
+    assert not result.auto_merge_eligible
+    assert path in result.by_tier["HIGH"]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".specify/memory/constitution.md",
+        ".github/rulesets/main-branch.json",
+        ".github/CODEOWNERS",
+        "alos/templates/build/risk.json",
+        "alos/swarm/build/risk.py",
+        "alos/swarm/build/baseline.py",
+        "alos/swarm/build/publish.py",
+    ],
+)
+def test_protected_paths_win_over_everything(path: str) -> None:
+    result = risk.classify(diff_for(".github/workflows/x.yml", path))
+    assert result.tier == "PROTECTED"
+    assert result.labels == ("alos-loop", "do-not-merge")
+    assert result.escalate
+
+
+def test_new_and_deleted_files_and_renames_count_both_sides() -> None:
+    added = "--- /dev/null\n+++ b/alos/new.py\n@@ -0,0 +1 @@\n+x\n"
+    deleted = "--- a/.github/CODEOWNERS\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n"
+    renamed = "diff --git a/alos/a.py b/uv.lock\nsimilarity index 100%\nrename from alos/a.py\n"
+    assert risk.touched_paths(added) == ["alos/new.py"]
+    assert risk.classify(added).tier == "LOW"
+    assert risk.classify(deleted).tier == "PROTECTED"
+    assert risk.touched_paths(renamed) == ["alos/a.py", "uv.lock"]
+    assert risk.classify(renamed).tier == "HIGH"
+
+
+def test_empty_diff_is_high_not_low() -> None:
+    result = risk.classify("")
+    assert result.tier == "HIGH"
+    assert result.paths == ()
+
+
+def test_auto_merge_off_keeps_low_on_hold() -> None:
+    result = risk.classify(diff_for("alos/x.py"), auto_merge=False)
+    assert result.tier == "LOW"
+    assert result.labels == ("alos-loop", "do-not-merge")
+    assert not result.auto_merge_eligible
+
+
+def test_config_path_is_read_and_validated(tmp_path: Path) -> None:
+    cfg = tmp_path / "risk.json"
+    cfg.write_text(json.dumps({"protected": ["x/"], "high": [], "low": ["y/"]}), encoding="utf-8")
+    loaded = risk.load_config(cfg)
+    assert risk.classify(diff_for("x/a.py"), loaded).tier == "PROTECTED"
+    assert risk.classify(diff_for("y/a.py"), loaded).tier == "LOW"
+    cfg.write_text(json.dumps({"protected": "x/"}), encoding="utf-8")
+    with pytest.raises(ValueError, match="protected"):
+        risk.load_config(cfg)
+
+
+def test_shipped_config_marks_itself_and_the_build_modules_protected() -> None:
+    cfg = risk.load_config()
+    assert risk.tier_of("alos/templates/build/risk.json", cfg) == "PROTECTED"
+    for module in Path(risk.__file__).parent.glob("*.py"):
+        assert risk.tier_of(f"alos/swarm/build/{module.name}", cfg) == "PROTECTED"
