@@ -1,5 +1,8 @@
 # ALOS Technical Architecture & Component Deep Dive
 
+> This page describes the brain as designed. For what the code runs today, including the swarm
+> runtime, see [How ALOS runs today](architecture/index.md).
+
 > This document provides a comprehensive technical breakdown of the **Local Autonomous Life Operating System (ALOS)** architecture, explaining how its dual-loop reasoning core, safety gates, memory engines, state machines, database models, and integrations work together.
 
 ---

@@ -16,7 +16,11 @@ validation:
 nav:
   - Core Idea: idea.md
   - Getting Started: getting_started.md
-  - Architecture: architecture.md
+  - How ALOS Runs Today:
+      - Overview: architecture/index.md
+      - C4 Views: architecture/c4.md
+      - Flows: architecture/flows.md
+  - Architecture (as designed): architecture.md
   - Spec-Driven Development: specs_setup.md
   - Local Swarm Dispatcher: swarm.md
   - Agents & Customizations: agents_vs_gemini_guide.md
