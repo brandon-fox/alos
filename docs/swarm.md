@@ -1,7 +1,8 @@
 # Local swarm dispatcher
 
 > **Status:** stage 1 (one run at a time) works and has been run on real inputs. Stage 2 (a
-> standing loop and an hourly capacity ledger) is specified and not built. Stage 3 (five feeders
+> standing loop and a capacity ledger) is built as the queue daemon in `alos/swarm/queue.py`
+> (`python -m alos.swarm.queue daemon`, specs 032 and 037). Stage 3 (five feeders
 > and a vault folder that local models, a planner and a cloud lane share) is specified, with a
 > prototype running outside this repository. Spec:
 > [`specs/029-local-swarm-dispatcher/spec.md`](https://github.com/brandon-fox/alos/blob/main/specs/029-local-swarm-dispatcher/spec.md).
