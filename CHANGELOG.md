@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### ✨ Features
+- feat(swarm): route swarm inference through ports (spec 029, 2/2) (#292) (7aa4ff9)
+- feat(llm): swarm Ollama adapter behind ports (spec 029, 1/2) (#291) (67786db)
+- feat(swarm): risk classifier and API publisher for the build executor (#286) (9aa1653)
+- feat(swarm): code feeder refills the queue daemon (spec 029 stage 3) (#279) (7fc8bd6)
+- feat(brain): local embeddings, feeder 1 vault index, model-backed planner (spec 040) (#277) (c84dee9)
 - feat(config,cli): add BootstrapContainer and inbound db/health CLI (PR-13a) (#248) (1c0c67e)
 - chore(deps): bump the minor-and-patch group across 1 directory with 5 updates (#260) (a214413)
 - feat(swarm): triage and candidates for the build executor (#256) (6109864)
@@ -57,6 +62,14 @@
 - feat(vault): implement local Obsidian memory vault and reference documentation (7ab211b)
 
 ### 🐛 Fixes
+- fix(queue): size num_ctx so long prompts leave room for the answer (#299) (04995d2)
+- fix(runtime): load <ALOS_HOME>/alos.env at CLI startup (#297) (17365c7)
+- fix(governor): architect tier floors at gemma4:12b (#298) (7025ee6)
+- fix(tests): drop lease claim before requeue in contention storm (#296) (b8be484)
+- fix(brain): honor ALOS_OLLAMA_* env, require planner action_type, break import cycles (#295) (3694172)
+- fix(swarm): docstrings for code_feeder CLI helpers so main passes ruff D (#294) (051ee8e)
+- fix(ports): ChatModelPort returns ChatReply, one contract suite per port (spec 036) (#289) (da3ee67)
+- fix(planner): single composition root so alos ask uses the spec 040 planner (#282) (1f08099)
 - chore(ci): bump the github-actions group with 5 updates (#259) (3fe4403)
 - chore(deps): bump the minor-and-patch group across 1 directory with 5 updates (#260) (a214413)
 - fix(swarm): narrow the risky triage label and list tracked files in build prompts (#257) (8f2b4ad)
@@ -81,6 +94,9 @@
 - fix(ci): add pyadr to optional dev dependencies (a0cfbf9)
 
 ### 🔧 Chores
+- chore(lint): enforce Google-style PEP 257 docstrings with ruff D rules (#284) (8dd9623)
+- chore(deps): bump yanked serde 1.0.229 to 1.0.230 (#287) (8d48e6d)
+- chore: add pre-commit hygiene gate for paths, hostnames, and emails (#273) (cb46db0)
 - chore(tests): automated coverage gap test stubs (#202) (ec78fdf)
 - chore(deps): bump types-pyyaml from 6.0.12.20261113 to 6.0.12.20261206 (#267) (43c5e99)
 - chore: sanitize author metadata, workstation path, and test emails (#269) (0592261)
