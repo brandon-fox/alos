@@ -19,7 +19,19 @@ from alos.domain.services.draft_builder import ActionDraftStrategyRegistry as _R
 
 logger = logging.getLogger(__name__)
 _ACTIONS: TypeAdapter[Any] = TypeAdapter(ActionUnion)
-_SCHEMA: dict[str, Any] = _ACTIONS.json_schema()
+
+
+def _require_action_type(schema: dict[str, Any]) -> dict[str, Any]:
+    """Mark the discriminator required: its Literal default otherwise lets a model omit it."""
+    for member in schema.get("$defs", {}).values():
+        if "action_type" in member.get("properties", {}):
+            req = member.setdefault("required", [])
+            if "action_type" not in req:
+                req.insert(0, "action_type")
+    return schema
+
+
+_SCHEMA: dict[str, Any] = _require_action_type(_ACTIONS.json_schema())
 _SYSTEM = (
     "You are the planner of a local personal assistant. Turn the request into exactly one "
     "action that matches the JSON schema. Use only facts from the request and the context. "

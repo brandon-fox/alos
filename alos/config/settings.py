@@ -13,9 +13,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 def _f(field_name: str, default: Any = None, env_name: str | None = None) -> Any:
-    return Field(
-        default=default, validation_alias=AliasChoices(env_name or field_name.upper(), field_name)
-    )
+    """Field read from an explicit env name, or ``ALOS_<NAME>`` then the bare ``<NAME>``.
+
+    pydantic-settings does not apply ``env_prefix`` to a ``validation_alias``, so the
+    prefixed name is listed explicitly and wins over the bare one.
+    """
+    names = (env_name,) if env_name else (f"ALOS_{field_name.upper()}", field_name.upper())
+    return Field(default=default, validation_alias=AliasChoices(*names, field_name))
 
 
 class ALOSSettings(BaseSettings):
