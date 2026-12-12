@@ -362,3 +362,31 @@ def test_publishing_needs_an_origin_to_base_on(
         build_burn_executor(RuntimePaths.resolve(str(tmp_path / "home")))(
             build_job(repo), Ollama("http://127.0.0.1:1"), threading.Event()
         )
+
+
+def test_a_passing_build_that_cannot_publish_fails_the_job_for_a_retry(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from alos.swarm.build import publish
+
+    origin = tmp_path / "origin.git"
+    run(tmp_path, "clone", "-q", "--bare", str(repo), str(origin))
+    run(repo, "remote", "add", "origin", str(origin))
+    monkeypatch.setenv("ALOS_BUILD_UNSANDBOXED", "1")
+    monkeypatch.setenv("ALOS_BUILD_PUBLISH", "1")
+
+    class Down(RecordingGitHub):
+        def rest(self, method: str, path: str, body: object = None) -> object:
+            raise publish.GitHubUnavailable("token expired")
+
+    monkeypatch.setattr(burn_mod, "github_client", Down)
+
+    def fake_generate(job: object, _client: object, _cancel: object) -> dict[str, object]:
+        return {"response": FIX, "model": "fake", "done_reason": "stop", "trace": {}}
+
+    monkeypatch.setattr(queue_mod, "default_prompt_executor", fake_generate)
+    job = queue_mod.LeasedJob(**{**build_job(repo).__dict__, "repo_slug": "octo/fixture"})
+    with pytest.raises(RuntimeError, match="not published: push_unavailable"):
+        build_burn_executor(RuntimePaths.resolve(str(tmp_path / "home")))(
+            job, Ollama("http://127.0.0.1:1"), threading.Event()
+        )

@@ -158,19 +158,13 @@ def test_unreachable_github_waits_and_refused_call_fails(worktree: Path) -> None
     assert "expectedHeadOid" in res.reason
 
 
-def test_existing_loop_branch_is_reset_to_the_base(worktree: Path) -> None:
+def test_existing_loop_branch_is_left_alone(worktree: Path) -> None:
     gh = FakeGitHub()
     gh.fail[f"POST repos/{SLUG}/git/refs"] = publish.GitHubError("Reference already exists")
     res = publish.publish(ITEM, BUILD, worktree, gh, SLUG, low())
-    assert res.status == "opened"
-    patch = [c for c in gh.calls if c[0] == "PATCH"]
-    assert patch == [
-        (
-            "PATCH",
-            f"repos/{SLUG}/git/refs/heads/fix/loop-job_7",
-            {"sha": patch[0][2]["sha"], "force": True},
-        )
-    ]
+    assert res.status == "publish_failed"
+    assert "already exists" in res.reason
+    assert [c[0] for c in gh.calls] == ["GET", "POST"]
 
 
 def test_leak_in_title_and_nothing_to_commit_and_bad_slug(tmp_path: Path, worktree: Path) -> None:
@@ -224,3 +218,45 @@ def test_graphql_errors_are_refusals(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(publish.subprocess, "run", fake_run)
     with pytest.raises(publish.GitHubError, match="Head OID"):
         publish.GhCli().graphql("q", {})
+
+
+def test_held_pr_opens_as_draft_and_closes_if_its_hold_label_fails(worktree: Path) -> None:
+    held = risk.classify("--- a/calc.py\n+++ b/calc.py\n", risk.RiskConfig((), (), ()))
+    assert "do-not-merge" in held.labels
+    gh = FakeGitHub()
+    gh.fail[f"POST repos/{SLUG}/issues/42/labels"] = publish.GitHubError("label refused")
+    res = publish.publish(ITEM, BUILD, worktree, gh, SLUG, held)
+    assert res.status == "publish_failed"
+    pr_body = next(b for m, p, b in gh.calls if m == "POST" and p.endswith("/pulls"))
+    assert pr_body["draft"] is True
+    assert gh.calls[-1] == ("PATCH", f"repos/{SLUG}/pulls/42", {"state": "closed"})
+
+
+def test_a_test_that_writes_a_leak_into_a_listed_file_is_caught(worktree: Path) -> None:
+    (worktree / "calc.py").write_text("# /" + "home/someone/x\n", encoding="utf-8")
+    gh = FakeGitHub()
+    res = publish.publish(ITEM, BUILD, worktree, gh, SLUG, low())
+    assert res.status == "leak"
+    assert gh.calls == []
+
+
+def test_pathspec_characters_in_names_are_literal(worktree: Path) -> None:
+    (worktree / "tests" / "[id].py").write_text("x = 1\n", encoding="utf-8")
+    (worktree / "tests" / "i.py").write_text("x = 2\n", encoding="utf-8")
+    changes = publish.changed_files(worktree, ["tests/[id].py"])
+    assert [c["path"] for c in changes.additions] == ["tests/[id].py"]
+
+
+def test_cap_counts_every_page(worktree: Path) -> None:
+    loop = {"labels": [{"name": "alos-loop"}]}
+
+    class Paged(FakeGitHub):
+        def rest(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+            if method == "GET":
+                self.calls.append((method, path, body))
+                return [{"labels": []}] * 100 if path.endswith("&page=1") else [loop] * 3
+            return super().rest(method, path, body)
+
+    gh = Paged()
+    assert publish.publish(ITEM, BUILD, worktree, gh, SLUG, low()).status == "merge_cap"
+    assert len(gh.calls) == 2
