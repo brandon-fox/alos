@@ -25,7 +25,6 @@ import subprocess  # nosec B404
 import sys
 import threading
 import time
-import urllib.request
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
@@ -33,7 +32,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-DEFAULT_HOST = os.environ.get("ALOS_SWARM_OLLAMA", "http://127.0.0.1:11434")
+from alos.adapters.outbound.llm.ollama_host import OllamaHost, resolve_base_url, serve
+from alos.domain.inference import JobResult
+
+# Kept for callers that import these names from here; the adapter owns both.
+Ollama = OllamaHost
+DEFAULT_HOST = resolve_base_url()
 ABORT_SAMPLE = 10
 ABORT_RATE = 0.30
 ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -71,27 +75,6 @@ DEFAULT_ROSTER: dict[str, Any] = {
 
 class SwarmError(Exception):
     """A manifest or roster problem that stops the run before any model is loaded."""
-
-
-class Ollama:
-    """Minimal client for the local Ollama HTTP API."""
-
-    def __init__(self, host: str = DEFAULT_HOST) -> None:
-        self.host = host
-
-    def call(
-        self, path: str, body: dict[str, Any] | None = None, timeout: float = 10.0
-    ) -> dict[str, Any]:
-        """POST ``body`` (or GET when it is None) and return the decoded JSON object."""
-        if not self.host.startswith(("http://", "https://")):
-            raise ValueError(f"Ollama host must be an http(s) URL, got {self.host!r}")
-        data = None if body is None else json.dumps(body).encode("utf-8")
-        headers = {"Content-Type": "application/json"}
-        req = urllib.request.Request(self.host + path, data=data, headers=headers)  # noqa: S310
-        # The scheme is checked above, so file:/ and custom schemes cannot reach urlopen.
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310  # nosec B310
-            decoded: dict[str, Any] = json.loads(resp.read().decode("utf-8"))
-        return decoded
 
 
 def gpu_stats() -> tuple[int, int, int] | None:
@@ -148,7 +131,7 @@ def gate(client: Ollama, processes: list[str], vram_mb: int) -> str | None:
         return None
     ours = 0
     with contextlib.suppress(OSError, ValueError):
-        loaded = client.call("/api/ps").get("models", [])
+        loaded = client.loaded()
         ours = sum(int(m.get("size_vram", 0)) for m in loaded) // 2**20
     other = stats[1] - ours
     if other > vram_mb:
@@ -193,10 +176,10 @@ def _object_errors(value: dict[str, Any], schema: dict[str, Any], path: str) -> 
             yield from schema_errors(value[key], sub, f"{path}.{key}")
 
 
-def judge(resp: dict[str, Any], schema: dict[str, Any] | None) -> tuple[Any, str | None]:
+def judge(reply: JobResult, schema: dict[str, Any] | None) -> tuple[Any, str | None]:
     """Return (output, error) for one model response. Error is None when it is accepted."""
-    raw = str(resp.get("response", ""))
-    if resp.get("done_reason") == "length":
+    raw = reply.text
+    if reply.done_reason == "length":
         return None, "output hit the token cap before finishing"
     if schema is None:
         text = raw.strip()
@@ -247,11 +230,10 @@ def load_job(
 def request_body(
     worker: Worker, prompt: str, schema: dict[str, Any] | None, cfg: dict[str, Any]
 ) -> dict[str, Any]:
-    """One non-streamed generate request with the job's output cap applied."""
+    """Keyword arguments for one ``InferencePort.generate`` call, output cap applied."""
     body: dict[str, Any] = {
         "model": worker.entry["model"],
         "prompt": prompt,
-        "stream": False,
         "keep_alive": "10m",
         "options": {
             "num_predict": int(cfg["max_tokens"]),
@@ -260,7 +242,7 @@ def request_body(
         },
     }
     if schema is not None:
-        body["format"] = schema
+        body["schema"] = schema
     if worker.thinking:  # Scenario: Thinking is off by default.
         body["think"] = bool(cfg["think"])
     return body
@@ -291,7 +273,7 @@ def run_job(worker: Worker, job: dict[str, Any], cfg: dict[str, Any]) -> dict[st
         res["attempts"] = attempt
         body = request_body(worker, base + note, schema, cfg)
         try:
-            resp = worker.client.call("/api/generate", body, timeout=float(cfg["timeout_s"]))
+            reply = worker.client.generate(**body, timeout=float(cfg["timeout_s"]))
         except (OSError, ValueError) as exc:
             timed_out = is_timeout(exc)
             res["status"] = "timeout" if timed_out else "escalate"
@@ -299,8 +281,8 @@ def run_job(worker: Worker, job: dict[str, Any], cfg: dict[str, Any]) -> dict[st
                 f"no answer within {cfg['timeout_s']}s" if timed_out else f"request failed: {exc}"
             )
             break
-        res["tokens_out"] += int(resp.get("eval_count", 0))
-        output, err = judge(resp, schema)
+        res["tokens_out"] += int(reply.tokens_out or 0)
+        output, err = judge(reply, schema)
         if err is None:
             res.update(status="ok", reason="", output=output)
             break
@@ -345,28 +327,14 @@ def start_server(port: int, parallel: int) -> tuple[Ollama, subprocess.Popen[byt
     changed. A dispatcher-owned server gets parallel slots without touching that setting.
     Returns the client and the process; the process is None when a server already listens.
     """
-    client = Ollama(f"http://127.0.0.1:{port}")
+    client = Ollama.on_port(port)
     with contextlib.suppress(OSError, ValueError):
-        client.call("/api/version", timeout=2)
+        client.version(timeout=2)
         return client, None
-    env = dict(
-        os.environ,
-        OLLAMA_HOST=f"127.0.0.1:{port}",
-        OLLAMA_NUM_PARALLEL=str(parallel),
-        OLLAMA_MAX_LOADED_MODELS="1",
-    )
-    # Fixed argument list, no shell; ollama is resolved from PATH like any CLI.
-    proc = subprocess.Popen(  # nosec B603 B607
-        ["ollama", "serve"],  # noqa: S607
-        env=env,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        start_new_session=(os.name != "nt"),
-    )
+    proc = serve(port, parallel, new_session=(os.name != "nt"))
     for _ in range(40):
         with contextlib.suppress(OSError, ValueError):
-            client.call("/api/version", timeout=1)
+            client.version(timeout=1)
             return client, proc
         time.sleep(0.5)
     stop_server(proc)
@@ -499,12 +467,11 @@ def run_phase(run: Run, entry: dict[str, Any], todo: list[dict[str, Any]]) -> in
     try:
         thinking = False
         with contextlib.suppress(OSError, ValueError):
-            shown = client.call("/api/show", {"model": model})
-            thinking = "thinking" in shown.get("capabilities", [])
+            thinking = "thinking" in client.capabilities(model)
         worker = Worker(client, entry, run.run_dir, thinking)
         done, failed, aborted = fan_out(worker, todo, run.manifest.get("defaults", {}), slots)
         with contextlib.suppress(OSError, ValueError):  # one model loaded at a time
-            client.call("/api/generate", {"model": model, "keep_alive": 0}, timeout=30)
+            client.unload(model, timeout=30)
     finally:
         stop_server(proc)
     run.phases.append(
@@ -528,7 +495,7 @@ def execute(run: Run, force: bool = False) -> tuple[str, str]:
         if busy:
             return "busy", busy
     try:
-        installed = {str(m["name"]) for m in client.call("/api/tags")["models"]}
+        installed = {str(m["name"]) for m in client.installed()}
         phases = plan_phases(run, installed)
     except (OSError, ValueError, KeyError) as exc:
         return "error", f"Ollama is not answering at {client.host}: {exc}"

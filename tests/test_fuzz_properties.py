@@ -16,6 +16,7 @@ from hypothesis import strategies as st
 
 from alos.core.config import ALOSConfig
 from alos.core.evaluator import RiskLevel
+from alos.domain.inference import JobResult
 from alos.logs.decision_log import DecisionLogger
 from alos.logs.system_audit import SystemAuditLogger
 from alos.memory.obsidian_graph import ObsidianGraphEngine
@@ -208,8 +209,8 @@ def test_fuzz_dispatcher_schema_errors_and_judge(payload: dict[str, object]) -> 
         "additionalProperties": False,
     }
     errs = list(dispatcher.schema_errors(payload, schema))
-    resp = {"response": json.dumps(payload), "done_reason": "stop"}
-    parsed, reason = dispatcher.judge(resp, schema)
+    reply = JobResult(json.dumps(payload), "fuzz", "stop")
+    parsed, reason = dispatcher.judge(reply, schema)
     if not errs:
         assert reason is None and parsed == payload
     else:
