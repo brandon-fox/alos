@@ -23,6 +23,8 @@ Classify = Callable[[str], str]
 
 @dataclass(frozen=True)
 class Budget:
+    """Attempt budget for one triage label: attempts, candidates per attempt, route."""
+
     label: str
     attempts: int
     candidates: int

@@ -100,6 +100,7 @@ _GIT_HOOK_ENV_VARS = (
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point: run pytest in isolated temp dirs, combine coverage, return its code."""
     raw_args = list(sys.argv[1:] if argv is None else argv)
     keep_cov = "--keep-coverage" in raw_args or os.environ.get("ALOS_KEEP_COVERAGE") == "1"
     filtered_args = [a for a in raw_args if a != "--keep-coverage"]

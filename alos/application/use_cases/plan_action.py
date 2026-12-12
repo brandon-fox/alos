@@ -61,9 +61,9 @@ class PlanActionUseCase:
             {"role": "user", "content": _prompt(query, ctx, critique)},
         ]
         try:
-            resp = self.llm.chat(msgs, schema=_SCHEMA)
-            return _ACTIONS.validate_json(str(resp["message"]["content"]))
-        except (RuntimeError, OSError, KeyError, TypeError, ValueError) as exc:
+            reply = self.llm.chat(msgs, schema=_SCHEMA)
+            return _ACTIONS.validate_json(reply.content)
+        except (RuntimeError, OSError, ValueError) as exc:
             logger.warning("Planner model draft failed, using keyword registry: %s", exc)
             if self._tracer is not None:
                 self._tracer.inc_counter("planner.llm_fallback")

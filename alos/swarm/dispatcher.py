@@ -176,7 +176,7 @@ def schema_errors(value: Any, schema: dict[str, Any], path: str = "$") -> Iterat
 
 
 def _scalar_errors(value: Any, schema: dict[str, Any], path: str) -> Iterator[str]:
-    """enum and maxLength."""
+    """Yield errors for the ``enum`` and ``maxLength`` keywords."""
     if "enum" in schema and value not in schema["enum"]:
         yield f"{path}: must be one of {schema['enum']}"
     if isinstance(value, str) and len(value) > schema.get("maxLength", len(value)):
@@ -184,7 +184,7 @@ def _scalar_errors(value: Any, schema: dict[str, Any], path: str) -> Iterator[st
 
 
 def _object_errors(value: dict[str, Any], schema: dict[str, Any], path: str) -> Iterator[str]:
-    """required and properties."""
+    """Yield errors for the ``required`` and ``properties`` keywords."""
     for key in schema.get("required", []):
         if key not in value:
             yield f"{path}: missing required key '{key}'"
@@ -464,26 +464,27 @@ def fan_out(
     worker: Worker, todo: list[dict[str, Any]], defaults: dict[str, Any], slots: int
 ) -> tuple[int, int, bool]:
     """Run jobs with ``slots`` concurrent requests. Returns (done, failed, aborted)."""
-    abort = threading.Event()
+    abort, lock = threading.Event(), threading.Lock()
+    tally = {"done": 0, "failed": 0}
 
-    def guarded(job: dict[str, Any]) -> dict[str, Any] | None:
+    def guarded(job: dict[str, Any]) -> None:
         if abort.is_set():
-            return None
+            return
         cfg = {**DEFAULTS, **defaults, **{k: job[k] for k in DEFAULTS if k in job}}
-        return run_job(worker, job, cfg)
-
-    done = failed = 0
-    with ThreadPoolExecutor(max_workers=slots) as pool:
-        for future in as_completed([pool.submit(guarded, job) for job in todo]):
-            res = future.result()
-            if res is None:
-                continue
-            done += 1
-            failed += res["status"] != "ok"
+        res = run_job(worker, job, cfg)
+        # Count in the worker, so the abort is set before this slot takes its next job.
+        with lock:
+            tally["done"] += 1
+            tally["failed"] += res["status"] != "ok"
+            done, failed = tally["done"], tally["failed"]
             # Scenario: Early abort - more than 30% of the first 10 jobs in a phase fail.
             if done == ABORT_SAMPLE and failed / done > ABORT_RATE:
                 abort.set()
-    return done, failed, abort.is_set()
+
+    with ThreadPoolExecutor(max_workers=slots) as pool:
+        for future in as_completed([pool.submit(guarded, job) for job in todo]):
+            future.result()
+    return tally["done"], tally["failed"], abort.is_set()
 
 
 def run_phase(run: Run, entry: dict[str, Any], todo: list[dict[str, Any]]) -> int | None:

@@ -32,6 +32,8 @@ SAFE = re.compile(r"[^A-Za-z0-9._-]+")
 
 @dataclass
 class Attempt:
+    """One build attempt: its final candidate's status, feedback, diff and timing."""
+
     number: int
     status: str  # passed, no_diff, leak, apply_failed, tests_failed, no_test_evidence
     feedback: str
@@ -42,6 +44,8 @@ class Attempt:
 
 @dataclass
 class BuildResult:
+    """Outcome of ``run_build`` for one item, with every attempt and the triage record."""
+
     status: str  # passed or escalated
     reason: str
     attempts: list[Attempt] = field(default_factory=list)
@@ -51,6 +55,7 @@ class BuildResult:
     triage: dict[str, Any] = field(default_factory=dict)
 
     def to_json(self) -> dict[str, Any]:
+        """Return a JSON-ready dict of every field plus ``attempt_count``."""
         return {**asdict(self), "attempt_count": len(self.attempts)}
 
 

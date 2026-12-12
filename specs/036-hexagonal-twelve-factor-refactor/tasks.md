@@ -54,6 +54,14 @@
 - [ ] T024 [US4] Harden `Dockerfile` and `Dockerfile.sandbox` (`uv sync --frozen --no-dev`, non-root, `HEALTHCHECK`), pin `docker-compose.yml` + `alos` service, remove `PLC0415`/`PLR0913`/`PLR0917` from `pyproject.toml`, and add `tests/test_container_manifests.py` (`PR-15`)
 - [ ] T025 [US4] Rewrite `docs/architecture.md` (Hexagonal Mermaid diagrams, approval gate state machine, real ORM schemas), update `README.md` (First-ADE `A1/A8/A9` compliant), `docs/getting_started.md`, and `docs/specs_setup.md`, run `scripts/traceability.ps1` -> `docs/traceability.md`, and verify `tests/meta/test_docs_integrity.py` (`PR-16`)
 
+## Phase 6: Ports Speak ALOS Types (`fix/port-domain-types`)
+
+**Goal (`[US5]`)**: Ports return domain types, proven by one contract suite per port.
+
+- [x] T026 [US5] Add `ChatReply` in `alos/domain/models/chat.py`; `ChatModelPort.chat` returns it; Ollama adapter maps `/api/chat`; `PlanActionUseCase` reads `reply.content` (FR-3619)
+- [x] T027 [P] [US5] Add `tests/contracts/test_chat_model_port.py` parametrized over mock and recorded-HTTP Ollama adapters for `ChatModelPort` and `EmbedderPort` (FR-3620)
+- [ ] T028 [US5] Deferred: remove or relocate `WorkflowOrchestratorPort` / `N8nExecutionResponse` once Brandon decides n8n's future
+
 ## Dependencies & Swarm Parallelism Summary
 
 - **Sequential GitHub Stacks** (child PRs opened `--draft --label wip` on parent branch, promoted via `git rebase --update-refs --onto origin/main`): `S0` (`PR-01 -> PR-02`), `S1` (`PR-03 -> PR-04 || PR-05`), `S2` (`PR-06 -> PR-07 -> PR-08`), `S4` (`PR-13 -> PR-14 -> PR-15 -> PR-16`).

@@ -74,42 +74,52 @@ class RuntimePaths:
 
     @property
     def vault_dir(self) -> Path:
+        """Obsidian vault root."""
         return self.root / "vault"
 
     @property
     def queue_dir(self) -> Path:
+        """Folder holding the SQLite queue database."""
         return self.root / "queue"
 
     @property
     def logs_dir(self) -> Path:
+        """Folder for runtime logs."""
         return self.root / "logs"
 
     @property
     def run_dir(self) -> Path:
+        """Folder for lock, heartbeat and hold files."""
         return self.root / "run"
 
     @property
     def env_file(self) -> Path:
+        """Optional env file read at startup."""
         return self.root / "alos.env"
 
     @property
     def lock_file(self) -> Path:
+        """Single-instance PID lock for the governor daemon."""
         return self.run_dir / "governor.lock"
 
     @property
     def health_file(self) -> Path:
+        """Heartbeat JSON the daemon rewrites every tick."""
         return self.run_dir / "health.json"
 
     @property
     def hold_file(self) -> Path:
+        """Queue hold latch state (manual or idle-gate)."""
         return self.run_dir / "queue_hold.json"
 
     @property
     def results_dir(self) -> Path:
+        """Burn deliverables, build attempts and traces."""
         return self.root / "results"
 
     @property
     def sqlite_db_path(self) -> Path:
+        """SQLite file backing the default queue database URL."""
         return self.queue_dir / "compute_queue.db"
 
     def resolve_db_url(self, explicit_url: str | None = None) -> str:
