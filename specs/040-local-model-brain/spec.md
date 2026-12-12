@@ -25,6 +25,7 @@ The brain side of ALOS has no model in it. The dual-loop planner picks a draft f
 - **FR-4007**: When a chat model is wired, `PlanActionUseCase` asks it for one action, constrained by the JSON schema of the action union, with the query, top vault context and any evaluator critique in the prompt, and validates the answer against the same union.
 - **FR-4008**: When the model call fails or the answer does not validate, the planner falls back to the keyword registry for that draft and counts it (`planner.llm_fallback`), so the loop never stops on a model problem.
 - **FR-4009**: The composition root wires the Ollama chat model into the planner only when `mock_mode` is off. Mock mode keeps the keyword registry, so existing tests and offline runs are unchanged.
+- **FR-4010**: `alos/config/bootstrap.py` is the only place that builds the dual-loop use cases. `alos ask` (`ALOSStateGraph`) and the `PlannerNode` shim get them from there, so the planner behaves the same whatever entry point ran.
 
 ## Scenarios
 
@@ -74,6 +75,23 @@ Feature: Planner on a local model
     Given the chat model raises or answers text that does not validate
     When the planner drafts
     Then the keyword registry's draft is returned and planner.llm_fallback is incremented
+
+Feature: One composition root wires every entry point
+  Scenario: alos ask uses the local model planner
+    Given ALOS_MOCK_MODE is false
+    And a ChatModelPort fake is registered in the composition root
+    When the user runs "alos ask <query>"
+    Then PlanActionUseCase receives that ChatModelPort
+    And the fake records one chat call
+
+  Scenario: Mock mode keeps the keyword fallback
+    Given ALOS_MOCK_MODE is true
+    When the user runs "alos ask <query>"
+    Then PlanActionUseCase has no llm and uses the keyword registry
+
+  Scenario: No use case is built outside the composition root
+    When the test suite scans alos/ for "UseCase(" calls outside alos/config/bootstrap.py
+    Then it finds only the allowed legacy list, and none in core/graph.py or core/planner.py
 ```
 
 ## Success criteria

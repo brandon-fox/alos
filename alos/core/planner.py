@@ -47,11 +47,17 @@ class ActionDraftBuilder:
 class PlannerNode:
     """Planner node formulating execution plans and adjusting drafts upon evaluator critique."""
 
-    def __init__(self, context: ContextPayload):
-        self.context = context
+    def __init__(self, context: ContextPayload, planner: PlanActionUseCase | None = None):
+        if planner is None:
+            # Lazy import: alos.config.bootstrap imports alos.core.config, which loads this package.
+            from alos.config.bootstrap import build_planner
+            from alos.core.config import ALOSConfig
+
+            planner = build_planner(ALOSConfig())
+        self.context, self._planner = context, planner
 
     def generate_draft_action(
         self, user_query: str, critique_feedback: str | None = None
     ) -> BaseAction:
         """Generate draft action via Ring 2 PlanActionUseCase (Strangler-Fig shim)."""
-        return PlanActionUseCase().execute(user_query, critique_feedback=critique_feedback)
+        return self._planner.execute(user_query, critique_feedback=critique_feedback)
