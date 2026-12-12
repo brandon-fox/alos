@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import shutil
@@ -19,13 +20,16 @@ from alos.runtime import RuntimePaths
 from alos.swarm.code_feeder import FEED_WORKFLOWS, code_items, run_feeders
 from alos.swarm.queue import _build_default_stack, _run_daemon, main, mock_prompt_executor
 
+# Ten non-blank lines: past the trivial-file floor, so the feeder reviews it.
+BODY = "def f(x):\n" + "".join(f"    x += {n}\n" for n in range(8)) + "    return x\n"
+
 
 def _repo(root: Path) -> Path:
     (root / "specs" / "001-demo").mkdir(parents=True)
     (root / "specs" / "001-demo" / "spec.md").write_text("# Demo\nStatus: Draft\n", "utf-8")
     (root / "specs" / "001-demo" / "tasks.md").write_text("- [ ] Task 1\n", "utf-8")
     (root / "pkg").mkdir()
-    (root / "pkg" / "mod.py").write_text("def f():\n    return 1\n", "utf-8")
+    (root / "pkg" / "mod.py").write_text(BODY, "utf-8")
     (root / "README.md").write_text("readme\n", "utf-8")
     (root / ".venv" / "lib").mkdir(parents=True)
     (root / ".venv" / "lib" / "dep.py").write_text("x = 1\n", "utf-8")
@@ -58,7 +62,7 @@ def test_only_changed_inputs_are_queued(tmp_path: Path) -> None:
     second = run_feeders(db_url, paths, repos=feed, max_jobs=50)
     assert second["queued"] == 0 and second["skipped_unchanged"] == 2
 
-    (repo / "pkg" / "mod.py").write_text("def f():\n    return 2\n", "utf-8")
+    (repo / "pkg" / "mod.py").write_text(BODY + "# edited\n", "utf-8")
     third = run_feeders(db_url, paths, repos=feed, max_jobs=50)
     assert third["queued"] == 1
     assert third["job_ids"][0].startswith("feed-code-")
@@ -69,7 +73,7 @@ def test_cap_takes_newest_inputs_and_leaves_rest_for_next_feed(tmp_path: Path) -
     repo.mkdir()
     for n in range(5):
         note = repo / f"m{n}.py"
-        note.write_text(f"x = {n}\n", "utf-8")
+        note.write_text(BODY + f"y = {n}\n", "utf-8")
         os.utime(note, (1_000 + n, 1_000 + n))
     paths = RuntimePaths.resolve(tmp_path / "home")
     db_url = paths.resolve_db_url()
@@ -86,16 +90,77 @@ def test_cap_takes_newest_inputs_and_leaves_rest_for_next_feed(tmp_path: Path) -
     assert second["queued"] == 3
 
 
-def test_payload_is_a_burn_artifact_with_truncated_input(tmp_path: Path) -> None:
+def test_payload_is_a_burn_artifact_with_numbered_lines(tmp_path: Path) -> None:
+    """Spec 041 FR-4114: the worker sees line numbers, so a path:line citation can be checked."""
+    item = code_items(_repo(tmp_path / "repo"), "brandon-fox/alos")
+    review = next(i for i in item if i.source_ref == "pkg/mod.py")
+    prompt = review.payload["prompt"]
+    assert review.payload["write_artifact"] is True
+    assert "    1| def f(x):\n" in prompt
+    assert "   10|     return x\n" in prompt
+    assert "pkg/mod.py:<line>" in prompt
+    assert review.payload["lines"] == [1, 10]
+
+
+def test_long_file_is_chunked_with_absolute_line_numbers(tmp_path: Path) -> None:
+    """A file past the budget becomes several jobs that cover every line, never a cut-off tail."""
     repo = tmp_path / "repo"
     (repo / "pkg").mkdir(parents=True)
-    (repo / "pkg" / "big.py").write_text("x" * 50_000, "utf-8")
-    item = code_items(repo, "brandon-fox/alos", max_chars=1_000)[0]
-    assert item.payload["write_artifact"] is True
-    assert item.payload["source_ref"] == "pkg/big.py"
-    assert "[truncated" in item.payload["prompt"]
-    assert len(item.payload["prompt"]) < 1_200
-    assert len(item.job_id) <= 120
+    (repo / "pkg" / "big.py").write_text(
+        "".join(f"value_{n} = {n}\n" for n in range(1, 301)), "utf-8"
+    )
+    items = code_items(repo, "brandon-fox/alos", max_chars=2_000)
+    assert len(items) > 1
+    assert len({i.job_id for i in items}) == len(items)
+    assert all(len(i.job_id) <= 120 for i in items)
+    ranges = [i.payload["lines"] for i in items]
+    assert ranges[0][0] == 1 and ranges[-1][1] == 300
+    assert all(a[1] + 1 == b[0] for a, b in itertools.pairwise(ranges))
+    second = items[1]
+    first_line = ranges[1][0]
+    assert f"{first_line:>5}| value_{first_line} = {first_line}\n" in second.payload["prompt"]
+    assert all("[truncated" not in i.payload["prompt"] for i in items)
+
+
+def test_one_overlong_line_is_cut_not_dropped(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    (repo / "pkg").mkdir(parents=True)
+    (repo / "pkg" / "wide.py").write_text(BODY + "x = '" + "y" * 5_000 + "'\n", "utf-8")
+    items = code_items(repo, "brandon-fox/alos", max_chars=1_000)
+    assert items[-1].payload["lines"][1] == 11
+    assert "[line truncated]" in items[-1].payload["prompt"]
+    assert all(len(i.payload["prompt"]) < 1_600 for i in items)
+
+
+def test_trivial_files_are_not_reviewed(tmp_path: Path) -> None:
+    """A 3-5 line __init__.py gives the reviewer nothing to cite; spec audits are unaffected."""
+    repo = _repo(tmp_path / "repo")
+    (repo / "pkg" / "__init__.py").write_text('"""Pkg."""\n\nfrom pkg.mod import f\n', "utf-8")
+    refs = {i.source_ref for i in code_items(repo, "owner/r")}
+    assert "pkg/__init__.py" not in refs
+    assert refs == {"specs/001-demo/spec.md", "pkg/mod.py"}
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_payload_records_head_commit(tmp_path: Path) -> None:
+    """Spec 041 FR-4114: new producers record head, so citations are checked at the right commit."""
+    repo = _repo(tmp_path / "repo")
+    git = shutil.which("git") or "git"
+    ident = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    ident += ["-c", "commit.gpgsign=false"]
+    subprocess.run([git, "init", "-q", str(repo)], check=True)  # noqa: S603
+    subprocess.run([git, "-C", str(repo), "add", "-A"], check=True)  # noqa: S603
+    subprocess.run([git, "-C", str(repo), *ident, "commit", "-qm", "init"], check=True)  # noqa: S603
+    head = subprocess.run(  # noqa: S603
+        [git, "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    items = code_items(repo, "owner/r")
+    assert items and all(i.payload["head"] == head for i in items)
+
+
+def test_payload_has_no_head_outside_git(tmp_path: Path) -> None:
+    items = code_items(_repo(tmp_path / "repo"), "owner/r")
+    assert items and all("head" not in i.payload for i in items)
 
 
 def test_feed_cli_enqueues_into_daemon_queue(
@@ -191,9 +256,9 @@ def test_unreadable_file_is_skipped_not_fatal(
 def test_git_checkout_queues_only_tracked_files(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     (repo / "pkg").mkdir(parents=True)
-    (repo / "pkg" / "tracked.py").write_text("a = 1\n", "utf-8")
-    (repo / "pkg" / "untracked.py").write_text("b = 1\n", "utf-8")
-    (repo / "pkg" / "ignored.py").write_text("c = 1\n", "utf-8")
+    (repo / "pkg" / "tracked.py").write_text(BODY + "a = 1\n", "utf-8")
+    (repo / "pkg" / "untracked.py").write_text(BODY + "b = 1\n", "utf-8")
+    (repo / "pkg" / "ignored.py").write_text(BODY + "c = 1\n", "utf-8")
     (repo / ".gitignore").write_text("pkg/ignored.py\n", "utf-8")
     git = shutil.which("git") or "git"
     subprocess.run([git, "init", "-q", str(repo)], check=True)  # noqa: S603

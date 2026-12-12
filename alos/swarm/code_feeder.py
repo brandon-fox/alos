@@ -38,6 +38,10 @@ FEED_WORKFLOWS = frozenset({"spec_audit", "code_review"})
 FEED_PRIORITY = 30  # below the default 50, so staged backlog work runs first
 DEFAULT_MAX_CHARS = 12_000
 DEFAULT_MAX_JOBS = 100
+# A code file with fewer non-blank lines (a 3-5 line __init__.py) gives a reviewer nothing to cite.
+MIN_REVIEW_LINES = 8
+# Bump when the prompt format changes, so every input is queued once under the new format.
+FEED_FORMAT = "numbered-v1"
 
 CODE_SUFFIXES = frozenset({".py", ".rs"})
 SKIP_DIRS = frozenset({".git", ".venv", "venv", "node_modules", "target", "__pycache__"})
@@ -90,7 +94,58 @@ def _git_files(root: Path) -> list[Path] | None:
     return [root / rel for rel in out.decode("utf-8").split("\0") if rel]
 
 
-def _make_item(
+def _git_head(root: Path) -> str | None:
+    """Commit the checkout is at, so spec 041 FR-4114 checks citations against the right tree."""
+    git_bin = shutil.which("git")
+    if git_bin is None:
+        return None
+    try:
+        # Fixed argument list with a resolved git binary, no shell.
+        out = subprocess.run(  # noqa: S603  # nosec B603
+            [git_bin, "-C", str(root), "rev-parse", "--verify", "-q", "HEAD"],
+            capture_output=True,
+            check=True,
+            timeout=30,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.decode("ascii", errors="replace").strip() or None
+
+
+def _numbered_chunks(text: str, max_chars: int) -> list[tuple[int, int, str]]:
+    """Split into ``(first, last, body)`` chunks of ``NNNNN| line`` rows, each near ``max_chars``.
+
+    Line numbers stay absolute across chunks, so a citation from any chunk points into the file.
+    A single line longer than the budget is cut, never dropped, so the numbering has no gaps.
+    """
+    chunks: list[tuple[int, int, str]] = []
+    rows: list[str] = []
+    size = 0
+    first = 1
+    for number, line in enumerate(text.splitlines(), start=1):
+        row = f"{number:>5}| {line}\n"
+        if len(row) > max_chars:
+            row = row[:max_chars] + " [line truncated]\n"
+        if rows and size + len(row) > max_chars:
+            chunks.append((first, number - 1, "".join(rows)))
+            rows, size, first = [], 0, number
+        rows.append(row)
+        size += len(row)
+    if rows:
+        chunks.append((first, first + len(rows) - 1, "".join(rows)))
+    return chunks
+
+
+def _citation_directive(rel: str, first: int, last: int, total: int) -> str:
+    scope = f"lines {first}-{last} of {total}" if (first, last) != (1, total) else "the whole file"
+    return (
+        f"File {rel}, {scope}. Each row starts with its line number and a bar.\n"
+        f"Cite every finding as {rel}:<line> using those numbers, and quote the code on that"
+        " line. If you find nothing, cite the lines you checked.\n\n"
+    )
+
+
+def _make_items(
     root: Path,
     path: Path,
     group: str,
@@ -98,37 +153,54 @@ def _make_item(
     workflow_type: str,
     model_tier: str,
     max_chars: int,
-) -> FeedItem | None:
+    head: str | None,
+) -> list[FeedItem]:
     # Never follow a link: a tracked symlink could point at any file on the host.
     if path.is_symlink() or not path.resolve().is_relative_to(root.resolve()):
-        return None
+        return []
     try:
         raw = path.read_bytes()
         mtime = path.stat().st_mtime
     except OSError:
-        return None  # one unreadable file must not stop the whole feed
+        return []  # one unreadable file must not stop the whole feed
     text = raw.decode("utf-8", errors="replace")
     if not text.strip():
-        return None
+        return []
+    non_blank = sum(1 for line in text.splitlines() if line.strip())
+    if workflow_type == "code_review" and non_blank < MIN_REVIEW_LINES:
+        return []
     rel = path.relative_to(root).as_posix()
-    body = text if len(text) <= max_chars else text[:max_chars] + "\n[truncated for the worker]"
-    source_key = f"{repo_slug}:{rel}".encode()
-    job_id = f"feed-{group}-{_digest(source_key, 10)}-{_digest(raw, 12)}"
-    return FeedItem(
-        job_id=job_id,
-        repo_slug=repo_slug,
-        workflow_type=workflow_type,
-        model_tier=model_tier,
-        source_ref=rel,
-        mtime=mtime,
-        payload={
-            "title": f"{workflow_type}: {rel}",
+    chunks = _numbered_chunks(text, max_chars)
+    total = chunks[-1][1]
+    base_id = (
+        f"feed-{group}-{_digest(f'{repo_slug}:{rel}'.encode(), 10)}"
+        f"-{_digest(raw + FEED_FORMAT.encode(), 12)}"
+    )
+    items: list[FeedItem] = []
+    for index, (first, last, body) in enumerate(chunks):
+        whole = len(chunks) == 1
+        payload: dict[str, Any] = {
+            "title": f"{workflow_type}: {rel}" + ("" if whole else f" L{first}-{last}"),
             "source_ref": rel,
-            "prompt": body,
+            "lines": [first, last],
+            "prompt": _citation_directive(rel, first, last, total) + body,
             "write_artifact": True,
             "feeder": group,
-        },
-    )
+        }
+        if head is not None:
+            payload["head"] = head
+        items.append(
+            FeedItem(
+                job_id=base_id if whole else f"{base_id}-p{index + 1}",
+                repo_slug=repo_slug,
+                workflow_type=workflow_type,
+                model_tier=model_tier,
+                source_ref=rel,
+                mtime=mtime,
+                payload=payload,
+            )
+        )
+    return items
 
 
 def code_items(
@@ -137,6 +209,7 @@ def code_items(
     """Group 4: a spec audit per ``specs/**/spec.md`` and a review per source file."""
     root = Path(repo_root)
     files = _git_files(root)
+    head = _git_head(root) if files is not None else None
     if files is None:
         files = _walk(root, CODE_SUFFIXES | {".md"})
     items: list[FeedItem] = []
@@ -150,9 +223,9 @@ def code_items(
             kind = ("code_review", "architect")
         else:
             continue
-        item = _make_item(root, path, "code", repo_slug, *kind, max_chars=max_chars)
-        if item is not None:
-            items.append(item)
+        items.extend(
+            _make_items(root, path, "code", repo_slug, *kind, max_chars=max_chars, head=head)
+        )
     return items
 
 
