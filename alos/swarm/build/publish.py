@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from alos.swarm.build import baseline, leak
-from alos.swarm.build.risk import LOOP_LABEL, RiskResult
+from alos.swarm.build.risk import HOLD_LABEL, LOOP_LABEL, RiskResult
 
 MERGE_CAP = 3
 BASE_BRANCH = "main"
@@ -103,6 +103,7 @@ class Changes:
     base: str
     additions: list[dict[str, str]] = field(default_factory=list)
     deletions: list[str] = field(default_factory=list)
+    text: str = ""  # the staged diff of exactly these files, for the leak scan
 
 
 @dataclass
@@ -147,9 +148,13 @@ def changed_files(worktree: Path, paths: Sequence[str] = ()) -> Changes:
         if code != 0:
             raise baseline.BuildError(f"git {args[0]} failed: {baseline.trim_output(out)}")
     changes = Changes(out.strip())
-    code, out = baseline.git(
-        worktree, "diff", "--cached", "--name-status", "--no-renames", "-z", "--", *paths
-    )
+    literal = ("--literal-pathspecs",)
+    selection = ("--cached", "--no-renames", "--", *paths)
+    code, text = baseline.git(worktree, *literal, "diff", *selection)
+    if code != 0:
+        raise baseline.BuildError(f"git diff failed: {baseline.trim_output(text)}")
+    changes.text = text
+    code, out = baseline.git(worktree, *literal, "diff", "--name-status", "-z", *selection)
     if code != 0:
         raise baseline.BuildError(f"git diff failed: {baseline.trim_output(out)}")
     fields = out.split("\0")
@@ -194,21 +199,31 @@ def pr_body(item: dict[str, Any], build: dict[str, Any], risk: RiskResult) -> st
     return "\n".join(lines)
 
 
-def _open_loop_prs(gh: GitHub, slug: str) -> int:
-    prs = gh.rest("GET", f"repos/{slug}/pulls?state=open&base={BASE_BRANCH}&per_page=100")
-    return sum(1 for pr in prs if LOOP_LABEL in {lb.get("name") for lb in pr.get("labels", [])})
+def _open_loop_prs(gh: GitHub, slug: str, max_pages: int = 20) -> int:
+    """Open loop PRs against ``main``, counted over every page."""
+    count = 0
+    for page in range(1, max_pages + 1):
+        query = f"state=open&base={BASE_BRANCH}&per_page=100&page={page}"
+        prs = gh.rest("GET", f"repos/{slug}/pulls?{query}")
+        count += sum(
+            1 for pr in prs if LOOP_LABEL in {lb.get("name") for lb in pr.get("labels", [])}
+        )
+        if len(prs) < 100:
+            break
+    return count
 
 
 def _create_branch(gh: GitHub, slug: str, branch: str, sha: str) -> None:
-    """Point the loop branch at the base; a leftover loop branch from a retry is reset."""
+    """Create the loop branch at the base. An existing one is never reset: it may carry a
+    commit an open PR points at, so a retry refuses and a person resolves it."""
     try:
         gh.rest("POST", f"repos/{slug}/git/refs", {"ref": f"refs/heads/{branch}", "sha": sha})
     except GitHubUnavailable:
         raise
     except GitHubError as exc:
-        if "already exists" not in str(exc):
-            raise
-        gh.rest("PATCH", f"repos/{slug}/git/refs/heads/{branch}", {"sha": sha, "force": True})
+        if "already exists" in str(exc):
+            raise GitHubError(f"loop branch {branch} already exists; left untouched") from exc
+        raise
 
 
 def _commit_input(
@@ -231,7 +246,8 @@ def _refusal(
     """``(status, reason)`` when nothing may be sent to GitHub, else ``None``."""
     if repo_slug.count("/") != 1:
         return "publish_failed", f"repo slug {repo_slug!r} is not owner/name"
-    findings = leak.scan_diff("\n".join(f"+{ln}" for ln in text.splitlines()), leak_terms)
+    message = "\n".join(f"+{ln}" for ln in text.splitlines())
+    findings = leak.scan_diff(message, leak_terms) + leak.scan_diff(changes.text, leak_terms)
     if findings:
         return "leak", leak.describe(findings)
     if not (changes.additions or changes.deletions):
@@ -250,10 +266,18 @@ def _send(
     commit = {"input": _commit_input(slug, result.branch, title, body, changes)}
     made = gh.graphql(CREATE_COMMIT, commit)
     result.commit = str(made["createCommitOnBranch"]["commit"]["oid"])
+    held = HOLD_LABEL in result.labels
     pr_req = {"title": title, "head": result.branch, "base": BASE_BRANCH, "body": body}
-    pr = gh.rest("POST", f"repos/{slug}/pulls", pr_req)
+    pr = gh.rest("POST", f"repos/{slug}/pulls", {**pr_req, "draft": held})
     result.pr_number, result.url = int(pr["number"]), str(pr.get("html_url", ""))
-    gh.rest("POST", f"repos/{slug}/issues/{pr['number']}/labels", {"labels": list(result.labels)})
+    try:
+        gh.rest(
+            "POST", f"repos/{slug}/issues/{pr['number']}/labels", {"labels": list(result.labels)}
+        )
+    except GitHubError:
+        if held:  # a held PR without its hold label could auto-merge; never leave it open
+            gh.rest("PATCH", f"repos/{slug}/pulls/{pr['number']}", {"state": "closed"})
+        raise
     result.status, result.reason = "opened", f"PR #{result.pr_number} opened"
 
 

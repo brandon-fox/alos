@@ -117,3 +117,12 @@ def test_shipped_config_marks_itself_and_the_build_modules_protected() -> None:
     assert risk.tier_of("alos/templates/build/risk.json", cfg) == "PROTECTED"
     for module in Path(risk.__file__).parent.glob("*.py"):
         assert risk.tier_of(f"alos/swarm/build/{module.name}", cfg) == "PROTECTED"
+
+
+def test_names_with_spaces_and_git_quoting_are_read_whole() -> None:
+    spaced = "--- a/docs/release notes.md\t2026-01-01\n+++ b/docs/release notes.md\n"
+    quoted = '--- "a/docs/caf\\303\\251 \\"x\\".md"\n+++ "b/docs/caf\\303\\251 \\"x\\".md"\n'
+    renamed = "diff --git a/a b/b\nrename from alos/old name.py\nrename to uv.lock\n"
+    assert risk.touched_paths(spaced) == ["docs/release notes.md"]
+    assert risk.touched_paths(quoted) == ['docs/caf\u00e9 "x".md']
+    assert risk.touched_paths(renamed) == ["a", "b", "alos/old name.py", "uv.lock"]

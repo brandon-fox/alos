@@ -295,6 +295,9 @@ def _publish_build(
     pub = publish.publish(
         item, build, worktree, github_client(), job.repo_slug, tier, leak_terms=terms
     )
+    if pub.status != "opened":
+        # Not a finished job: the queue re-queues it, then escalates at max_attempts.
+        raise RuntimeError(f"build passed but was not published: {pub.status}: {pub.reason}")
     return {
         "risk": {"tier": tier.tier, "paths": list(tier.paths), "labels": list(tier.labels)},
         "publish": pub.to_json(),

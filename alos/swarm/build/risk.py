@@ -22,8 +22,10 @@ CONFIG_PATH = Path(__file__).resolve().parents[2] / "templates" / "build" / "ris
 TIERS = ("PROTECTED", "HIGH", "LOW")
 LOOP_LABEL = "alos-loop"
 HOLD_LABEL = "do-not-merge"
-_HEADER = re.compile(r"^(?:---|\+\+\+) (?:[ab]/)?(\S+)")
-_GIT_LINE = re.compile(r"^diff --git a/(\S+) b/(\S+)")
+_HEADER = re.compile(r"^(?:---|\+\+\+) (.+?)(?:\t.*)?$")
+_RENAME = re.compile(r"^(?:rename|copy) (?:from|to) (.+)$")
+_GIT_LINE = re.compile(r"^diff --git a/(\S+) b/(\S+)$")
+_ESCAPES = {"n": "\n", "t": "\t", '"': '"', "\\": "\\"}
 
 
 @dataclass(frozen=True)
@@ -62,16 +64,47 @@ def load_config(path: Path = CONFIG_PATH) -> RiskConfig:
     return RiskConfig(lists["protected"], lists["high"], lists["low"])
 
 
+def _unquote(name: str) -> str:
+    """Undo git's C-style quoting of unusual filenames (``"a\\303\\251.md"``)."""
+    if not (len(name) >= 2 and name[0] == name[-1] == '"'):
+        return name
+    out, raw, i = bytearray(), name[1:-1], 0
+    while i < len(raw):
+        if raw[i] == "\\" and i + 3 < len(raw) and raw[i + 1 : i + 4].isdigit():
+            out.append(int(raw[i + 1 : i + 4], 8))
+            i += 4
+        elif raw[i] == "\\" and i + 1 < len(raw):
+            out.extend(_ESCAPES.get(raw[i + 1], raw[i + 1]).encode())
+            i += 2
+        else:
+            out.extend(raw[i].encode())
+            i += 1
+    return out.decode("utf-8", errors="replace")
+
+
+def _strip_side(name: str) -> str:
+    return name[2:] if name[:2] in ("a/", "b/") else name
+
+
+def _names(line: str) -> list[str]:
+    header = _HEADER.match(line)
+    if header:
+        return [_strip_side(_unquote(header.group(1)))]
+    rename = _RENAME.match(line)
+    if rename:
+        return [_unquote(rename.group(1))]
+    git_line = _GIT_LINE.match(line)
+    return list(git_line.groups()) if git_line else []
+
+
 def touched_paths(diff: str) -> list[str]:
-    """Every repository path a unified or git diff names, old and new side, in order."""
+    """Every repository path a unified or git diff names, old and new side, in order.
+
+    File headers are read whole, so names with spaces or git's quoting survive.
+    """
     seen: dict[str, None] = {}
     for line in diff.splitlines():
-        match = _GIT_LINE.match(line)
-        names = list(match.groups()) if match else []
-        header = _HEADER.match(line)
-        if header:
-            names.append(header.group(1))
-        for name in names:
+        for name in _names(line):
             if name != "/dev/null":
                 seen.setdefault(name, None)
     return list(seen)
