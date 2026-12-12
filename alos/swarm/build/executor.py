@@ -1,7 +1,7 @@
 """Attempt loop: model drafts a diff, a throwaway worktree applies and tests it, failures feed back.
 
 One queue item goes in; either a diff that passes the item's own tests comes out, or an
-escalation that says why every attempt failed. Publishing is a later change (spec 039 PR-7).
+escalation that says why every attempt failed. ``publish.py`` turns a passing worktree into a PR.
 
 Spec: specs/039-self-correcting-build-executor/spec.md
 (FR-3901, FR-3903, FR-3906, FR-3914, FR-3920, FR-3921)
@@ -230,6 +230,7 @@ def run_build(
     record_dir: Path | None = None,
     classify: triage.Classify | None = None,
     candidates: int | None = None,
+    base: str = "HEAD",
 ) -> BuildResult:
     """Triage the item, then try up to its attempt budget; the first passing diff wins."""
     budget, record = triage.triage(item, classify)
@@ -250,7 +251,7 @@ def run_build(
     for n in range(1, limit + 1):
         folder = work / slug / f"attempt-{n}"
         branch = f"alos-build/{slug}-{n}"
-        baseline.add_worktree(repo, folder, branch)
+        baseline.add_worktree(repo, folder, branch, base)
         keep = False
         try:
             if n == 1:

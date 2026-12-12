@@ -1,0 +1,24 @@
+{
+  "_spec": "specs/039-self-correcting-build-executor/spec.md FR-3908. This file is itself PROTECTED.",
+  "protected": [
+    ".specify/memory/constitution.md",
+    ".github/rulesets/",
+    ".github/CODEOWNERS",
+    "alos/templates/build/",
+    "alos/swarm/build/"
+  ],
+  "high": [
+    ".github/",
+    "docs/adr/",
+    "pyproject.toml",
+    "uv.lock",
+    "Dockerfile",
+    "crates/"
+  ],
+  "low": [
+    "alos/",
+    "tests/",
+    "docs/",
+    "specs/"
+  ]
+}
