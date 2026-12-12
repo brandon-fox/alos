@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import threading
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -209,7 +210,7 @@ def test_overlapping_feed_skips_ids_another_feed_queued(
 
     real_scalars = __import__("sqlalchemy.orm", fromlist=["Session"]).Session.scalars
 
-    def stale_scalars(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+    def stale_scalars(self: object, *args: object, **kwargs: object) -> Iterator[str]:
         return iter(())  # pretend nothing was queued when this feed read the queue
 
     monkeypatch.setattr("sqlalchemy.orm.Session.scalars", stale_scalars)
