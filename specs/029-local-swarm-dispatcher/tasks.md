@@ -30,3 +30,4 @@
 - [ ] **Task 20**: Run the test drafts from the 2026-11-09 night in the spec 030 sandbox before any new drafts are generated
 - [ ] **Task 21**: Move the feeders into `alos/swarm/` with unit tests, after a week of nights
   - 2026-12-12: the prototype was not found on the swarm machine. Group 4 (code) rebuilt from this spec as `alos/swarm/code_feeder.py`, wired into the queue daemon (`feed`, `daemon --feed-every-s`). Group 1 (brain) is separate work; groups 2, 3 and 5 not built
+  - 2026-12-12: code feeder prompts now number every line, ask for `path:line` citations, record `head`, skip code files under 8 non-blank lines and chunk long files instead of cutting them (spec 041 FR-4114).
