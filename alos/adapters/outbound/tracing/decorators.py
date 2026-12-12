@@ -1,0 +1,189 @@
+"""Record every model call through ``ModelTracePort`` without touching its callers.
+
+Spec: specs/042-model-call-tracing/spec.md (FR-4201, FR-4202, FR-4203)
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import queue
+import threading
+import time
+from collections.abc import Iterator
+from contextvars import ContextVar
+from typing import Any, NamedTuple
+
+from alos.application.ports.outbound import ChatModelPort, ModelTracePort, TelemetryPort
+from alos.application.ports.swarm import InferencePort
+from alos.domain.inference import JobResult, ModelCall
+from alos.domain.models.chat import ChatReply
+
+DROPPED_METRIC = "alos_model_trace_dropped_total"
+
+
+class _JobTags(NamedTuple):
+    job_id: str | None = None
+    workflow_type: str | None = None
+    repo_slug: str | None = None
+
+
+_NO_JOB = _JobTags()
+_JOB: ContextVar[_JobTags | None] = ContextVar("alos_trace_job", default=None)
+
+
+@contextlib.contextmanager
+def job_context(
+    *, job_id: str | None = None, workflow_type: str | None = None, repo_slug: str | None = None
+) -> Iterator[None]:
+    """Tag every model call made inside the block with the job it serves."""
+    token = _JOB.set(_JobTags(job_id, workflow_type, repo_slug))
+    try:
+        yield
+    finally:
+        _JOB.reset(token)
+
+
+class TraceDispatcher:
+    """Hands calls to the sink on one worker thread; a full queue or a sink error drops the call.
+
+    Tracing must never fail or slow a job (FR-4203): ``submit`` never blocks or raises.
+    """
+
+    def __init__(
+        self, sink: ModelTracePort, telemetry: TelemetryPort | None = None, maxsize: int = 1000
+    ) -> None:
+        self._sink, self._telemetry = sink, telemetry
+        self._queue: queue.Queue[ModelCall] = queue.Queue(maxsize=maxsize)
+        threading.Thread(target=self._drain, name="alos-model-trace", daemon=True).start()
+
+    def submit(self, call: ModelCall) -> None:
+        """Queue ``call`` for the sink, or count it as dropped when the queue is full."""
+        try:
+            self._queue.put_nowait(call)
+        except queue.Full:
+            self._dropped()
+
+    def flush(self, timeout: float = 5.0) -> None:
+        """Wait until every queued call has reached the sink or been dropped."""
+        deadline = time.monotonic() + timeout
+        while self._queue.unfinished_tasks and time.monotonic() < deadline:
+            time.sleep(0.005)
+
+    def _drain(self) -> None:
+        while True:
+            call = self._queue.get()
+            try:
+                self._sink.record(call)
+            except Exception:  # FR-4203: any sink failure is counted and dropped
+                self._dropped()
+            finally:
+                self._queue.task_done()
+
+    def _dropped(self) -> None:
+        if self._telemetry is not None:
+            with contextlib.suppress(Exception):
+                self._telemetry.inc_counter(DROPPED_METRIC)
+
+
+def _call(kind: str, model: str, started: float, t0: float, **fields: Any) -> ModelCall:
+    job = _JOB.get() or _NO_JOB
+    return ModelCall(
+        kind=kind,
+        model=model,
+        started_at=started,
+        latency_ms=(time.perf_counter() - t0) * 1000.0,
+        job_id=job.job_id,
+        workflow_type=job.workflow_type,
+        repo_slug=job.repo_slug,
+        **fields,
+    )
+
+
+def _from_result(result: JobResult) -> dict[str, Any]:
+    return {
+        "answer": result.text,
+        "tokens_in": result.tokens_in,
+        "tokens_out": result.tokens_out,
+        "done_reason": result.done_reason,
+    }
+
+
+def _error(exc: BaseException) -> str:
+    return f"{type(exc).__name__}: {exc}"
+
+
+class TracedInference:
+    """``InferencePort`` decorator: one ``ModelCall`` per generate or embed, success or error."""
+
+    def __init__(self, inner: InferencePort, dispatcher: TraceDispatcher, host: str = "") -> None:
+        self._inner, self._dispatcher, self._host = inner, dispatcher, host
+
+    def generate(self, model: str, prompt: str, *, options: dict[str, Any], **kw: Any) -> JobResult:
+        """Run the inner generate and record it."""
+        fields: dict[str, Any] = {
+            "host": self._host,
+            "prompt": prompt,
+            "num_ctx": options.get("num_ctx"),
+            "num_predict": options.get("num_predict"),
+        }
+        if kw.get("schema") is not None:
+            fields["schema"] = json.dumps(kw["schema"], sort_keys=True)
+        return self._run(
+            "generate",
+            model,
+            fields,
+            lambda: self._inner.generate(model, prompt, options=options, **kw),
+        )
+
+    def embed(self, model: str, text: str, **kw: Any) -> JobResult:
+        """Run the inner embed and record it."""
+        return self._run(
+            "embed",
+            model,
+            {"host": self._host, "prompt": text},
+            lambda: self._inner.embed(model, text, **kw),
+        )
+
+    def _run(self, kind: str, model: str, fields: dict[str, Any], fn: Any) -> JobResult:
+        started, t0 = time.time(), time.perf_counter()
+        try:
+            result: JobResult = fn()
+        except Exception as exc:
+            self._dispatcher.submit(_call(kind, model, started, t0, error=_error(exc), **fields))
+            raise
+        self._dispatcher.submit(_call(kind, model, started, t0, **fields, **_from_result(result)))
+        return result
+
+
+class TracedChatModel:
+    """``ChatModelPort`` decorator: records the messages, schema and raw reply of each chat."""
+
+    def __init__(self, inner: ChatModelPort, dispatcher: TraceDispatcher, host: str = "") -> None:
+        self._inner, self._dispatcher, self._host = inner, dispatcher, host
+
+    def chat(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        model: str | None = None,
+        schema: dict[str, Any] | None = None,
+    ) -> ChatReply:
+        """Run the inner chat and record it."""
+        fields: dict[str, Any] = {
+            "host": self._host,
+            "messages": tuple((m.get("role", ""), m.get("content", "")) for m in messages),
+            "schema": None if schema is None else json.dumps(schema, sort_keys=True),
+        }
+        started, t0 = time.time(), time.perf_counter()
+        try:
+            reply = self._inner.chat(messages, model=model, schema=schema)
+        except Exception as exc:
+            self._dispatcher.submit(
+                _call("chat", model or "", started, t0, error=_error(exc), **fields)
+            )
+            raise
+        self._dispatcher.submit(
+            _call("chat", reply.model, started, t0, answer=reply.content, **fields)
+        )
+        return reply

@@ -28,3 +28,38 @@ class JobResult:
     answer_ms: float = 0.0
     total_ms: float = 0.0
     embedding_dim: int = 0
+
+
+@dataclass(frozen=True)
+class ModelCall:
+    """One model call as a trace sink records it (spec 042 FR-4201).
+
+    ``kind`` is ``generate``, ``chat`` or ``embed``. ``started_at`` is Unix seconds;
+    ``latency_ms`` is wall time. ``messages`` holds (role, content) pairs for chat calls and
+    ``schema`` the JSON schema sent, serialised. Text fields stay empty when not applicable.
+    """
+
+    kind: str
+    model: str
+    started_at: float
+    latency_ms: float
+    host: str = ""
+    prompt: str = ""
+    messages: tuple[tuple[str, str], ...] = ()
+    schema: str | None = None
+    answer: str = ""
+    tokens_in: int | None = None
+    tokens_out: int | None = None
+    num_ctx: int | None = None
+    num_predict: int | None = None
+    done_reason: str | None = None
+    error: str | None = None
+    job_id: str | None = None
+    workflow_type: str | None = None
+    repo_slug: str | None = None
+    prompt_version: str | None = None
+
+    @property
+    def truncated(self) -> bool:
+        """True when the answer stopped at the token budget (FR-4208)."""
+        return self.done_reason == "length"

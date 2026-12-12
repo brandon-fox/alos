@@ -9,6 +9,7 @@ import alos.domain.models.audit as aud
 import alos.domain.models.context as ctx
 import alos.domain.models.speckit as spk
 import alos.domain.models.workflow as wf
+from alos.domain.inference import ModelCall as _Call
 from alos.domain.models.actions import BaseAction as _Act
 from alos.domain.models.chat import ChatReply as _Reply
 from alos.domain.models.evaluation import EvaluationResult as _Eval
@@ -36,6 +37,14 @@ class TelemetryPort(Protocol):
         self, n: str, val: float, labels: _Lbl = None, buckets: _Bk = None
     ) -> Any:
         """Observe a value on a named histogram metric."""
+
+
+@runtime_checkable
+class ModelTracePort(Protocol):
+    """Driven port that records one model call (spec 042 FR-4201)."""
+
+    def record(self, call: _Call) -> str | None:
+        """Store or export ``call``; return its span id when the sink has one."""
 
 
 @runtime_checkable
