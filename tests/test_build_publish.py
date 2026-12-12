@@ -184,7 +184,8 @@ def test_gh_cli_sends_json_and_classifies_failures(monkeypatch: pytest.MonkeyPat
     def fake_run(cmd: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
         seen.append((cmd, kw["input"]))
         if "graphql" in cmd:
-            out = json.dumps({"data": {"ok": 1}})
+            err = {"errors": [{"message": "Head OID mismatch"}]}
+            out = json.dumps(err if "bad" in str(kw["input"]) else {"data": {"ok": 1}})
             return subprocess.CompletedProcess(cmd, 0, out, "")
         if "BAD" in cmd:
             return subprocess.CompletedProcess(cmd, 1, "", "HTTP 422: Validation Failed")
@@ -200,6 +201,8 @@ def test_gh_cli_sends_json_and_classifies_failures(monkeypatch: pytest.MonkeyPat
     assert json.loads(seen[0][1]) == {"x": 1}
     assert cli.graphql("query", {"v": 1}) == {"ok": 1}
     assert json.loads(seen[1][1]) == {"query": "query", "variables": {"v": 1}}
+    with pytest.raises(publish.GitHubError, match="Head OID"):
+        cli.graphql("bad", {})
     with pytest.raises(publish.GitHubError, match="422"):
         cli.rest("GET", "BAD")
     with pytest.raises(publish.GitHubUnavailable):
@@ -207,17 +210,6 @@ def test_gh_cli_sends_json_and_classifies_failures(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(publish.shutil, "which", lambda _: None)
     with pytest.raises(publish.GitHubUnavailable, match="gh"):
         publish.GhCli().rest("GET", "x")
-
-
-def test_graphql_errors_are_refusals(monkeypatch: pytest.MonkeyPatch) -> None:
-    def fake_run(cmd: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
-        out = json.dumps({"errors": [{"message": "Head OID mismatch"}]})
-        return subprocess.CompletedProcess(cmd, 0, out, "")
-
-    monkeypatch.setattr(publish.shutil, "which", lambda _: "/bin/gh")
-    monkeypatch.setattr(publish.subprocess, "run", fake_run)
-    with pytest.raises(publish.GitHubError, match="Head OID"):
-        publish.GhCli().graphql("q", {})
 
 
 def test_held_pr_opens_as_draft_and_closes_if_its_hold_label_fails(worktree: Path) -> None:
