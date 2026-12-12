@@ -127,5 +127,8 @@ def _isolate_alos_test_environment(
     monkeypatch.delenv("ALOS_SWARM_MODE", raising=False)
 
     global_tracer.clear()
+    saved_env = dict(os.environ)  # the CLI exports <ALOS_HOME>/alos.env into os.environ
     yield
+    os.environ.clear()
+    os.environ.update(saved_env)
     global_tracer.clear()

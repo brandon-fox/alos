@@ -42,8 +42,32 @@ DEFAULT_ENV_TEMPLATE = """# ALOS Portable Runtime Configuration
 # Override ALOS_QUEUE_DB_URL to switch from local SQLite to PostgreSQL:
 # ALOS_QUEUE_DB_URL=postgresql+psycopg://postgres:postgres@localhost:5432/alos
 ALOS_MOCK_MODE=false
-ALOS_SWARM_OLLAMA=http://127.0.0.1:11434
+ALOS_OLLAMA_BASE_URL=http://127.0.0.1:11434
 """
+
+
+def load_env_file(path: Path) -> list[str]:
+    """Export ``KEY=VALUE`` lines from ``path`` into ``os.environ``; return the keys set.
+
+    Keys already in the process environment win, so a shell or task-level override still
+    applies. Blank lines, ``#`` comments and lines without ``=`` are skipped; an optional
+    ``export`` prefix and matching outer quotes are stripped.
+    """
+    if not path.is_file():
+        return []
+    loaded: list[str] = []
+    for raw in path.read_text(encoding="utf-8-sig").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.removeprefix("export ").split("=", 1)
+        key, value = key.strip(), value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if key and key not in os.environ:
+            os.environ[key] = value
+            loaded.append(key)
+    return loaded
 
 
 class DaemonAlreadyRunningError(RuntimeError):
