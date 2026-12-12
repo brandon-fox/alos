@@ -119,6 +119,23 @@ class PublishResult:
         return asdict(self)
 
 
+def _staged_bytes(worktree: Path, path: str) -> bytes:
+    """A file as git staged it, so line endings follow the repository's own settings."""
+    git_bin = shutil.which("git")
+    if git_bin is None:
+        raise baseline.BuildError("git is not installed")
+    # Fixed argument vector with the resolved git binary; no shell.
+    res = subprocess.run(  # noqa: S603  # nosec B603
+        [git_bin, "-C", str(worktree), "cat-file", "blob", f":{path}"],
+        capture_output=True,
+        timeout=60.0,
+        check=False,
+    )
+    if res.returncode != 0:
+        raise baseline.BuildError(f"git cat-file failed for {path}")
+    return res.stdout
+
+
 def changed_files(worktree: Path, paths: Sequence[str] = ()) -> Changes:
     """Files the worktree changed against its HEAD, as API file changes.
 
@@ -140,7 +157,7 @@ def changed_files(worktree: Path, paths: Sequence[str] = ()) -> Changes:
         if status.startswith("D"):
             changes.deletions.append(path)
         elif status:
-            raw = (worktree / path).read_bytes()
+            raw = _staged_bytes(worktree, path)
             changes.additions.append({"path": path, "contents": base64.b64encode(raw).decode()})
     return changes
 
