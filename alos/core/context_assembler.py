@@ -21,8 +21,9 @@ class ContextPayload(BaseModel):
 
 
 class ContextAssembler:
-    """Layer 2 Context Assembler synthesizing local Markdown vault profiles,
-    preferences, and corrections (SOLID: DIP).
+    """Layer 2 context assembler for vault profile, preferences and corrections.
+
+    Depends on the memory store protocol, not a concrete store (SOLID: DIP).
     """
 
     def __init__(self, vault_dir: str, vector_store: MemoryStoreProtocol | None = None):

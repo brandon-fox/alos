@@ -1,27 +1,49 @@
+//! Okapi BM25 keyword search over Markdown chunks (spec and vault RAG).
+//!
+//! Python twin: `FallbackBM25Indexer` in `alos/native/fallback.py`. Caller:
+//! `alos/memory/spec_rag.py`. Tokens are whitespace-split and lowercased; there is no
+//! stemming or stop-word list.
+
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use std::collections::{HashMap, HashSet};
 
+/// One indexed chunk: a Markdown section and its tokens.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DocumentChunk {
+    /// Section heading.
     pub header: String,
+    /// File name without folders.
     pub file_name: String,
+    /// Path as given by the caller.
     pub file_path: String,
+    /// Caller-defined kind, such as `spec` or `vault`; used by `source_filter`.
     pub source_type: String,
+    /// Section body.
     pub content: String,
+    /// Lowercased tokens of the header three times, then the content.
     pub tokens: Vec<String>,
 }
 
+/// A search hit: the chunk's fields and its BM25 score.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScoredChunk {
+    /// Section heading.
     pub header: String,
+    /// File name without folders.
     pub file_name: String,
+    /// Path as given by the caller.
     pub file_path: String,
+    /// Caller-defined kind of source.
     pub source_type: String,
+    /// Section body.
     pub content: String,
+    /// BM25 score; 0.0 only for an empty query.
     pub score: f64,
 }
 
+/// In-memory BM25 index. Corpus statistics are computed per query over the chunks that
+/// pass the source filter, so filtering changes scores as well as membership.
 #[pyclass]
 pub struct FastBM25Indexer {
     chunks: Vec<DocumentChunk>,
@@ -30,6 +52,11 @@ pub struct FastBM25Indexer {
 }
 
 impl FastBM25Indexer {
+    /// Returns up to `top_k` chunks ranked by BM25 score, best first.
+    ///
+    /// Chunks scoring 0 are dropped. An empty query returns the first `top_k` filtered
+    /// chunks in insertion order with score 0.0. IDF is `ln((N - df + 0.5) / (df + 0.5) + 1)`,
+    /// which is never negative.
     pub fn search_raw(
         &self,
         query: &str,
@@ -136,6 +163,8 @@ impl FastBM25Indexer {
 
 #[pymethods]
 impl FastBM25Indexer {
+    /// Creates an empty index. `k1` sets term-frequency saturation and `b` sets
+    /// document-length normalisation (0 turns it off).
     #[new]
     #[pyo3(signature = (k1=1.5, b=0.75))]
     pub fn new(k1: f64, b: f64) -> Self {
@@ -146,6 +175,7 @@ impl FastBM25Indexer {
         }
     }
 
+    /// Adds one section. The header is counted three times so heading matches rank higher.
     pub fn add_chunk(
         &mut self,
         header: String,
@@ -170,10 +200,13 @@ impl FastBM25Indexer {
         });
     }
 
+    /// Removes every chunk.
     pub fn clear(&mut self) {
         self.chunks.clear();
     }
 
+    /// Python entry point for [`Self::search_raw`]. Returns a list of dicts with the
+    /// [`ScoredChunk`] fields.
     #[pyo3(signature = (query, top_k=5, source_filter=None))]
     pub fn search<'py>(
         &self,

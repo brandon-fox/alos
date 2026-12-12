@@ -6,6 +6,8 @@
 
 **Status**: Draft
 
+**Implementation**: Partial (2026-12-12: embedder and feeder 1 on main; `alos ask` does not yet reach the model planner)
+
 **Input**: "Make the brain call a local model: add an embeddings class and feeder 1 (index notes with related-note links), then route the dual-loop planner through the Ollama adapter instead of the keyword rule table with hardcoded drafts."
 
 **Builds on**: [007](../007-dual-loop-reasoning/spec.md) (planner and evaluator loop), [017](../017-vector-store-and-rag-pipeline/spec.md) (FR-11-01, local embeddings), [029](../029-local-swarm-dispatcher/spec.md) (stage 3 feeder 1 and the vault bus), [036](../036-hexagonal-twelve-factor-refactor/spec.md) (ports and rings, ADR-0024).

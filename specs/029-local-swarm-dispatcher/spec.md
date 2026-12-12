@@ -4,6 +4,8 @@
 **Created**: 2026-11-09
 **Status**: Draft (stage 1 implemented and run; stage 2 specified, prototype run; stage 3 specified, prototype running)
 
+**Implementation**: Partial (2026-12-12: stage 1 dispatcher runs; feeder 1 exists but nothing chains feeder, dispatcher and collect)
+
 ---
 
 ## Intent

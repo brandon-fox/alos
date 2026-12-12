@@ -82,3 +82,30 @@ def test_cross_platform_traceability_generator() -> None:
     assert stats["frs"] >= 50
     assert "035-parallel-testing-and-qa-matrix" in markdown
     assert "concurrency_and_parity.feature" in markdown
+
+
+def test_traceability_reads_implementation_status_and_task_progress(tmp_path: Path) -> None:
+    """A spec's Implementation line and tasks.md checkboxes appear in its row."""
+    import importlib.util
+
+    repo_root = Path(__file__).resolve().parent.parent.parent
+    script_path = repo_root / "scripts" / "traceability.py"
+    spec = importlib.util.spec_from_file_location("traceability_impl_mod", script_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    built = tmp_path / "specs" / "001-thing-built"
+    built.mkdir(parents=True)
+    (built / "spec.md").write_text("# T\n\n**Implementation**: Built (runs nightly)\n")
+    (built / "tasks.md").write_text("- [x] one\n- [X] two\n- [ ] three\n")
+    bare = tmp_path / "specs" / "002-thing-bare"
+    bare.mkdir()
+    (bare / "spec.md").write_text("# T\n\n**Status**: Active\n")
+
+    markdown, stats = mod.generate_traceability(tmp_path)
+
+    assert "| [001-thing-built](../specs/001-thing-built/) | built | yes | no | 2/3 |" in markdown
+    assert "| [002-thing-bare](../specs/002-thing-bare/) | unset | yes | no | none |" in markdown
+    assert "1 built, 0 partial, 0 scaffold, 1 unset" in markdown
+    assert stats["impl_built"] == 1 and stats["impl_unset"] == 1

@@ -256,6 +256,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point: run Python mutants; return 1 when the kill rate is below the minimum."""
     args = _build_parser().parse_args(argv)
     all_candidates: list[MutantCandidate] = []
     for mod in args.modules:

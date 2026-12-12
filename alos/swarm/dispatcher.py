@@ -159,7 +159,7 @@ def schema_errors(value: Any, schema: dict[str, Any], path: str = "$") -> Iterat
 
 
 def _scalar_errors(value: Any, schema: dict[str, Any], path: str) -> Iterator[str]:
-    """enum and maxLength."""
+    """Yield errors for the ``enum`` and ``maxLength`` keywords."""
     if "enum" in schema and value not in schema["enum"]:
         yield f"{path}: must be one of {schema['enum']}"
     if isinstance(value, str) and len(value) > schema.get("maxLength", len(value)):
@@ -167,7 +167,7 @@ def _scalar_errors(value: Any, schema: dict[str, Any], path: str) -> Iterator[st
 
 
 def _object_errors(value: dict[str, Any], schema: dict[str, Any], path: str) -> Iterator[str]:
-    """required and properties."""
+    """Yield errors for the ``required`` and ``properties`` keywords."""
     for key in schema.get("required", []):
         if key not in value:
             yield f"{path}: missing required key '{key}'"
