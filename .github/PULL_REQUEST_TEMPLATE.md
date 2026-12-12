@@ -8,6 +8,6 @@
 - **Breaking Change**: `No` | `Yes (describe migration)`
 
 ## Pre-Merge Verification Checklist
-- [ ] Commits are SSH/GPG signed (`git log -n 1 --show-signature`) and branch uses an allowed prefix (`feat/`, `fix/`, `chore/`, `docs/`, `ci/`, `refactor/`, `test/`, `build/`, `perf/`, `stack/`)
+- [ ] Commits are SSH/GPG signed (`git log -n 1 --show-signature`) and branch uses an allowed prefix per [GIT_WORKFLOW.md § Branch Naming](../GIT_WORKFLOW.md#branch-naming) (`feat/`, `fix/`, `docs/`, ...; never `claude/`)
 - [ ] Unit, meta, and `@mocked` + `@live` BDD scenarios added/updated (`>= 90%` branch coverage)
 - [ ] `ruff check`, `mypy`, `bandit`, `mkdocs build --strict`, and `pyadr check-adr-repo` pass cleanly with zero unjustified suppressions
