@@ -47,9 +47,13 @@ class GitHubUnavailable(GitHubError):
 
 
 class GitHub(Protocol):
-    def rest(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any: ...
+    """The two GitHub calls publishing needs; tests pass a fake."""
 
-    def graphql(self, query: str, variables: dict[str, Any]) -> Any: ...
+    def rest(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+        """Call a REST endpoint and return the parsed JSON."""
+
+    def graphql(self, query: str, variables: dict[str, Any]) -> Any:
+        """Run a GraphQL query and return its ``data``."""
 
 
 class GhCli:
@@ -87,15 +91,19 @@ class GhCli:
         return data if data is not None else {}
 
     def rest(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+        """Call a REST endpoint through ``gh api``."""
         return self._call(["--method", method, path], body)
 
     def graphql(self, query: str, variables: dict[str, Any]) -> Any:
+        """Run a GraphQL query through ``gh api graphql``."""
         data = self._call(["graphql"], {"query": query, "variables": variables})
         return data.get("data", data) if isinstance(data, dict) else data
 
 
 @dataclass
 class Changes:
+    """The staged files of a worktree, shaped for ``createCommitOnBranch``."""
+
     base: str
     additions: list[dict[str, str]] = field(default_factory=list)
     deletions: list[str] = field(default_factory=list)
@@ -105,7 +113,9 @@ class Changes:
 
 @dataclass
 class PublishResult:
-    status: str  # opened, merge_cap, push_unavailable, publish_failed, leak, no_changes
+    """Status: opened, merge_cap, push_unavailable, publish_failed, leak or no_changes."""
+
+    status: str
     reason: str = ""
     branch: str = ""
     pr_number: int | None = None
@@ -114,6 +124,7 @@ class PublishResult:
     labels: tuple[str, ...] = ()
 
     def to_json(self) -> dict[str, Any]:
+        """Plain dict for the job result."""
         return asdict(self)
 
 
@@ -213,8 +224,7 @@ def _open_loop_prs(gh: GitHub, slug: str, max_pages: int = 20) -> int:
 
 
 def _create_branch(gh: GitHub, slug: str, branch: str, sha: str) -> None:
-    """Create the loop branch at the base. An existing one is never reset: it may carry a
-    commit an open PR points at, so a retry refuses and a person resolves it."""
+    """Create the loop branch at the base; never reset one that exists (a PR may use it)."""
     try:
         gh.rest("POST", f"repos/{slug}/git/refs", {"ref": f"refs/heads/{branch}", "sha": sha})
     except GitHubUnavailable:

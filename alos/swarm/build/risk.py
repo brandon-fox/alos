@@ -27,6 +27,8 @@ _ESCAPES = {"n": "\n", "t": "\t", '"': '"', "\\": "\\"}
 
 @dataclass(frozen=True)
 class RiskConfig:
+    """Path prefixes per tier, from ``risk.json``."""
+
     protected: tuple[str, ...]
     high: tuple[str, ...]
     low: tuple[str, ...]
@@ -34,6 +36,8 @@ class RiskConfig:
 
 @dataclass(frozen=True)
 class RiskResult:
+    """The tier of a diff, the paths in each tier, and the PR labels to apply."""
+
     tier: str
     paths: tuple[str, ...]
     by_tier: dict[str, tuple[str, ...]] = field(default_factory=dict)
@@ -41,6 +45,7 @@ class RiskResult:
 
     @property
     def auto_merge_eligible(self) -> bool:
+        """True when the PR carries no hold label."""
         return HOLD_LABEL not in self.labels
 
     @property
@@ -62,7 +67,7 @@ def load_config(path: Path = CONFIG_PATH) -> RiskConfig:
 
 
 def _unquote(name: str) -> str:
-    """Undo git's C-style quoting of unusual filenames (``"a\\303\\251.md"``)."""
+    r"""Undo git's C-style quoting of unusual filenames (``"a\303\251.md"``)."""
     if not (len(name) >= 2 and name[0] == name[-1] == '"'):
         return name
     out, raw, i = bytearray(), name[1:-1], 0
