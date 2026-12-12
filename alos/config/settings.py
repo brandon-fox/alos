@@ -57,6 +57,8 @@ class ALOSSettings(BaseSettings):
     ollama_base_url: str = _f("ollama_base_url", "http://localhost:11434")
     ollama_model: str = _f("ollama_model", "ollama/qwen2.5-coder:32b")
     ollama_fallback_model: str = _f("ollama_fallback_model", "ollama/llama3.1:8b")
+    ollama_embed_model: str = _f("ollama_embed_model", "nomic-embed-text")
+    planner_timeout_s: float = 120.0
     crewai_telemetry_opt_out: bool = _f("crewai_telemetry_opt_out", False)
     openai_api_key: SecretStr | None = _f("openai_api_key")
     anthropic_api_key: SecretStr | None = _f("anthropic_api_key")

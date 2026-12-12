@@ -60,6 +60,28 @@ class MemoryStorePort(Protocol):
 
 
 @runtime_checkable
+class EmbedderPort(Protocol):
+    """Driven port turning texts into embedding vectors, one per text, in order (FR-4001)."""
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        """Return one embedding vector per input text."""
+
+
+@runtime_checkable
+class ChatModelPort(Protocol):
+    """Driven port for a local chat model with optional JSON-schema output (FR-4006)."""
+
+    def chat(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        model: str | None = None,
+        schema: _Map | None = None,
+    ) -> _Map:
+        """Return the raw chat response; ``message.content`` holds the answer."""
+
+
+@runtime_checkable
 class AuditLoggerPort(Protocol):
     """Driven port for immutable AuditEvent persistence."""
 

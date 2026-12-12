@@ -63,6 +63,7 @@ DEFAULT_ROSTER: dict[str, Any] = {
         "extract": {"model": "qwen2.5-coder:7b-instruct", "slots": 8, "num_ctx": 8192},
         "code": {"model": "qwen2.5-coder:7b-instruct", "slots": 8, "num_ctx": 8192},
         "rewrite": {"model": "qwen2.5-coder:7b-instruct", "slots": 8, "num_ctx": 8192},
+        "prose": {"model": "gemma4:12b", "slots": 4, "num_ctx": 8192},
         "hard": {"model": "qwen3-coder:30b", "slots": 1, "num_ctx": 8192},
     },
 }
