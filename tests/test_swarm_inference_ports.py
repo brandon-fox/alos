@@ -157,3 +157,19 @@ def test_dispatcher_still_imports_without_pydantic() -> None:
         [sys.executable, "-c", code], cwd=REPO, capture_output=True, text=True, check=False
     )
     assert proc.returncode == 0, proc.stderr
+
+
+def test_doctor_still_reads_the_old_host_name_from_dotenv(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from alos.runtime import run_doctor
+
+    monkeypatch.delenv("ALOS_OLLAMA_BASE_URL", raising=False)
+    monkeypatch.delenv("ALOS_SWARM_OLLAMA", raising=False)
+    (tmp_path / ".env").write_text("ALOS_SWARM_OLLAMA=http://dotenv-host:1\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    report = run_doctor(home=tmp_path / "home", mock=True)
+    assert report["checks"]["ollama"]["host"] == "http://dotenv-host:1"
+    monkeypatch.setenv("ALOS_OLLAMA_BASE_URL", "http://primary:1")
+    report = run_doctor(home=tmp_path / "home", mock=True)
+    assert report["checks"]["ollama"]["host"] == "http://primary:1"

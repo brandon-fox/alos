@@ -398,7 +398,9 @@ def run_doctor(
     """Run production preflight checks across filesystem, DB, vault, GPU, Ollama, and Docker."""
     paths = RuntimePaths.resolve(home)
     resolved_db = paths.resolve_db_url(db_url)
-    host = ollama_host or resolve_base_url()
+    # ALOS_OLLAMA_BASE_URL wins; the old name is still honoured from .env as well as the env.
+    primary = os.environ.get("ALOS_OLLAMA_BASE_URL")
+    host = ollama_host or primary or ALOSSettings().swarm_ollama_host or resolve_base_url()
 
     home_check = _probe_home_writable(paths)
     db_check = _probe_database(resolved_db)
