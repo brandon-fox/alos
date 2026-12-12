@@ -38,8 +38,12 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v7.0.1
         env:
           GH_TOKEN: ${{ secrets.PR_QUEUE_TOKEN || secrets.GITHUB_TOKEN }}
+          HAS_PAT: ${{ secrets.PR_QUEUE_TOKEN != '' }}
         with:
           script: |
+            if (process.env.HAS_PAT !== 'true') {
+              core.warning('PR_QUEUE_TOKEN is not set: merges run as GITHUB_TOKEN, so push-to-main workflows (Quality Gate on main, post-merge, rebase sweep) never start. See GIT_WORKFLOW.md § Merge Flow.');
+            }
             const { owner, repo } = context.repo;
             const repoSlug = `${owner}/${repo}`;
             let prNumber = context.payload.pull_request?.number;
@@ -104,7 +108,9 @@ jobs:
       contents: write
       issues: write
       pull-requests: write
+    # Spec 038 FR-015: main no longer requires up-to-date branches, so bot rebases are opt-in.
     if: >-
+      vars.ALOS_REBASE_QUEUE == 'true' &&
       github.event_name == 'pull_request' &&
       contains(fromJSON('["opened","reopened","synchronize","ready_for_review"]'), github.event.action) &&
       github.event.pull_request.head.repo.full_name == github.repository &&
@@ -203,15 +209,18 @@ jobs:
                 await exec.exec('gh', ['pr', 'merge', String(pr.number), '--auto', '--squash', '--delete-branch', '--repo', repoSlug], { ignoreReturnCode: true });
               }
             }
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: vars.ALOS_REBASE_QUEUE == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           token: ${{ secrets.PR_QUEUE_TOKEN || secrets.GITHUB_TOKEN }}
       - id: signing
+        if: vars.ALOS_REBASE_QUEUE == 'true'
         uses: ./.github/actions/setup-git-signing
         with:
           signing-key: ${{ secrets.COMMIT_SIGNING_KEY }}
       - id: queue_rebase
+        if: vars.ALOS_REBASE_QUEUE == 'true'
         env:
           GH_TOKEN: ${{ secrets.PR_QUEUE_TOKEN || secrets.GITHUB_TOKEN }}
           SIGNING_CONFIGURED: ${{ steps.signing.outputs.configured }}
