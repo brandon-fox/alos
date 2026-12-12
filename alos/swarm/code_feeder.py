@@ -98,20 +98,28 @@ def _make_item(
     model_tier: str,
     max_chars: int,
 ) -> FeedItem | None:
-    raw = path.read_bytes()
+    # Never follow a link: a tracked symlink could point at any file on the host.
+    if path.is_symlink() or not path.resolve().is_relative_to(root.resolve()):
+        return None
+    try:
+        raw = path.read_bytes()
+        mtime = path.stat().st_mtime
+    except OSError:
+        return None  # one unreadable file must not stop the whole feed
     text = raw.decode("utf-8", errors="replace")
     if not text.strip():
         return None
     rel = path.relative_to(root).as_posix()
     body = text if len(text) <= max_chars else text[:max_chars] + "\n[truncated for the worker]"
-    job_id = f"feed-{group}-{_digest(rel.encode(), 10)}-{_digest(raw, 12)}"
+    source_key = f"{repo_slug}:{rel}".encode()
+    job_id = f"feed-{group}-{_digest(source_key, 10)}-{_digest(raw, 12)}"
     return FeedItem(
         job_id=job_id,
         repo_slug=repo_slug,
         workflow_type=workflow_type,
         model_tier=model_tier,
         source_ref=rel,
-        mtime=path.stat().st_mtime,
+        mtime=mtime,
         payload={
             "title": f"{workflow_type}: {rel}",
             "source_ref": rel,

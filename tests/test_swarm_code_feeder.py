@@ -145,3 +145,37 @@ def test_daemon_feeds_when_queue_is_empty(tmp_path: Path) -> None:
     )
     assert rc == 0
     assert calls == [2]  # fed once at start; interval keeps it from re-walking every tick
+
+
+def test_same_file_in_two_repos_gets_two_jobs(tmp_path: Path) -> None:
+    a = _repo(tmp_path / "a")
+    b = _repo(tmp_path / "b")
+    ids_a = {i.job_id for i in code_items(a, "owner/a")}
+    ids_b = {i.job_id for i in code_items(b, "owner/b")}
+    assert ids_a.isdisjoint(ids_b)
+
+
+def test_symlinks_are_never_read(tmp_path: Path) -> None:
+    outside = tmp_path / "secret.py"
+    outside.write_text("TOKEN = 'x'\n", "utf-8")
+    repo = _repo(tmp_path / "repo")
+    (repo / "pkg" / "link.py").symlink_to(outside)
+    refs = {i.source_ref for i in code_items(repo, "owner/r")}
+    assert "pkg/link.py" not in refs
+    assert "pkg/mod.py" in refs
+
+
+def test_unreadable_file_is_skipped_not_fatal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path / "repo")
+    real_read = Path.read_bytes
+
+    def flaky(self: Path) -> bytes:
+        if self.name == "mod.py":
+            raise PermissionError("locked")
+        return real_read(self)
+
+    monkeypatch.setattr(Path, "read_bytes", flaky)
+    refs = {i.source_ref for i in code_items(repo, "owner/r")}
+    assert refs == {"specs/001-demo/spec.md"}
