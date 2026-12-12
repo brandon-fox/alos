@@ -19,6 +19,7 @@ This file contains repository-scoped behavioral rules and directives for AI agen
 - **BDD Scenarios**: Gherkin acceptance feature files live in `tests/features/`.
 
 ### 4. Git Atomic Commit, Push & Worktree Lifecycle Workflow
+- **Branch Names (CI-enforced)**: Before the first push, the branch MUST use an allowed prefix (`feat/`, `fix/`, `docs/`, ...). If your harness assigned a branch such as `claude/<slug>`, rename it first (`git branch -m feat/<slug>`); `pr-governance` rejects it otherwise. The owning rule is [GIT_WORKFLOW.md § Branch Naming](../GIT_WORKFLOW.md#branch-naming).
 - **Commit Cadence**: "More is better". Commit early and often for every tested incremental change, decision, or spec milestone.
 - **Mandatory PR & Worktree Lifecycle**: Every worktree or feature branch task MUST conclude with creating a Pull Request (`gh pr create` or `create_pull_request`). Agents MUST monitor the PR state until merged, and clean up the worktree (`git worktree remove`) and branch (`git branch -d`) after merge confirmation.
 - **Skill Usage**: Refer to `.agents/skills/git-commit-and-push/SKILL.md` for explicit commit signing, staging isolation (never `git add .`), hygiene verification, PR creation, status monitoring, and worktree cleanup.
