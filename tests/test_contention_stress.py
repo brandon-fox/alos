@@ -136,6 +136,11 @@ def _run_multithread_storm_workers(queue: StickyEpochQueue) -> list[str]:
                 if should_fail:
                     failed_once.add(leased.job_id)
             try:
+                if should_preempt or should_fail:
+                    # Drop our claim before the job becomes leasable again; otherwise a
+                    # worker that re-leases it legitimately looks like a double lease.
+                    with state_lock:
+                        active_leases.discard(leased.job_id)
                 if should_preempt:
                     queue.release_preempted(leased.job_id, checkpoint_ns=f"ckpt-{leased.job_id}")
                 elif should_fail:
