@@ -3,8 +3,9 @@
 > **Status:** stage 1 (one run at a time) works and has been run on real inputs. Stage 2 (a
 > standing loop and a capacity ledger) is built as the queue daemon in `alos/swarm/queue.py`
 > (`python -m alos.swarm.queue daemon`, specs 032 and 037). Stage 3 (five feeders
-> and a vault folder that local models, a planner and a cloud lane share) is specified, with a
-> prototype running outside this repository. Spec:
+> and a vault folder that local models, a planner and a cloud lane share) is specified; the code
+> feeder is built (see [Keeping the queue fed](#keeping-the-queue-fed)) and the other four are
+> not. Spec:
 > [`specs/029-local-swarm-dispatcher/spec.md`](https://github.com/brandon-fox/alos/blob/main/specs/029-local-swarm-dispatcher/spec.md).
 
 The dispatcher fans independent jobs out across local [Ollama](https://ollama.com) models. A
@@ -88,6 +89,25 @@ the 7B model and keeps the 3B model for `classify` and `tag`, which are not yet 
 **Killing the server is not enough on Windows.** Terminating `ollama serve` left its runner
 process alive holding 9.5 GB of GPU memory. The dispatcher kills the process tree, and the
 contention gate caught the orphan on the next run (`busy`), which is how it was found.
+
+## Keeping the queue fed
+
+The queue daemon drains whatever is staged and then sits empty. The code feeder
+([`alos/swarm/code_feeder.py`](https://github.com/brandon-fox/alos/blob/main/alos/swarm/code_feeder.py))
+queues a spec audit for each changed `specs/**/spec.md` and a review for each changed `.py` or
+`.rs` file. "Changed" means the file's content hash is not already in a job id in the queue, so
+an unchanged file is never queued twice. It queues no test or code drafts. Jobs run at priority
+30, below staged backlog work, and their output lands in `vault/Bus/Results/` marked unreviewed.
+
+```powershell
+# once, by hand
+python -m alos.swarm.queue feed --repo brandon-fox/alos=C:\path\to\alos --max-jobs 100
+
+# or let the daemon refill itself when the queue is empty, at most every 6 hours
+python -m alos.swarm.queue daemon --feed-every-s 21600 --repo brandon-fox/alos=C:\path\to\alos
+```
+
+`--max-jobs` takes the most recently modified files first; the rest wait for the next feed.
 
 ## Running draft tests safely
 
