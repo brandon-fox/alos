@@ -903,6 +903,28 @@ def _daemon_step(
     return cur_state, last_ledger
 
 
+def _maybe_feed(
+    loop: ComputeRuntimeLoop,
+    feed_fn: Callable[[], dict[str, Any]] | None,
+    feed_every_s: float,
+    last_feed: float | None,
+) -> float | None:
+    """Run the feeders when the queue is empty and the feed interval has passed."""
+    if feed_fn is None or loop.queue.has_runnable_work():
+        return last_feed
+    now = time.monotonic()
+    if last_feed is not None and (now - last_feed) < feed_every_s:
+        return last_feed
+    try:
+        result = feed_fn()
+        _emit_daemon_event(
+            {"event": "daemon_fed", **{k: v for k, v in result.items() if k != "job_ids"}}
+        )
+    except Exception as exc:  # a broken feeder must not stop the loop
+        _emit_daemon_event({"event": "daemon_feed_failed", "error": str(exc)})
+    return now
+
+
 def _run_daemon(
     loop: ComputeRuntimeLoop,
     executor: JobExecutor,
@@ -911,8 +933,14 @@ def _run_daemon(
     ledger_interval_s: float,
     max_ticks: int | None,
     stop_event: threading.Event | None = None,
+    feed_fn: Callable[[], dict[str, Any]] | None = None,
+    feed_every_s: float = 21600.0,
 ) -> int:
-    """Run the standing governor + queue pull loop with PID locking and SIGTERM safety."""
+    """Run the standing governor + queue pull loop with PID locking and SIGTERM safety.
+
+    With ``feed_fn``, an empty queue is refilled from the spec 029 stage 3 feeders at most
+    once per ``feed_every_s``, so the loop does not sit starved between manual stagings.
+    """
     stopper = stop_event or threading.Event()
     heartbeat = HealthHeartbeat(paths.health_file)
     try:
@@ -924,6 +952,7 @@ def _run_daemon(
 
     ticks = 0
     last_ledger = time.monotonic()
+    last_feed: float | None = None
     initial = loop.governor.evaluate(has_queued_work=loop.queue.has_runnable_work())
     last_state: GovernorState | None = initial.state
     heartbeat.write("running", initial.state.value, loop.governor.spinner.active_tier)
@@ -932,6 +961,7 @@ def _run_daemon(
         with _managed_stop_signals(stopper):
             while not stopper.is_set() and (max_ticks is None or ticks < max_ticks):
                 ticks += 1
+                last_feed = _maybe_feed(loop, feed_fn, feed_every_s, last_feed)
                 last_state, last_ledger = _daemon_step(
                     loop, executor, heartbeat, ticks, last_state, last_ledger, ledger_interval_s
                 )
@@ -948,6 +978,7 @@ def _run_daemon(
 
 def _register_spec037_parsers(sub: Any) -> None:
     from alos.swarm.backlog import register_backlog_parser
+    from alos.swarm.code_feeder import register_feed_parser
 
     pause_p = sub.add_parser("pause", help="Hold queue execution manually or until idle window")
     pause_p.add_argument("--arm-after-idle", type=float, default=0.0, help="Auto-arm idle seconds")
@@ -964,6 +995,7 @@ def _register_spec037_parsers(sub: Any) -> None:
     burn_p.add_argument("--max-jobs", type=int, default=10, help="Maximum jobs to execute")
     burn_p.add_argument("--force", action="store_true", help="Bypass hold and non-thermal gates")
     register_backlog_parser(sub)
+    register_feed_parser(sub)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -1003,6 +1035,15 @@ def _build_parser() -> argparse.ArgumentParser:
     d_p.add_argument("--poll-s", type=float, default=1.0)
     d_p.add_argument("--ledger-interval-s", type=float, default=300.0)
     d_p.add_argument("--max-ticks", type=int, default=None)
+    d_p.add_argument(
+        "--feed-every-s",
+        type=float,
+        default=0.0,
+        help="Refill an empty queue from the feeders at most this often (0 = off)",
+    )
+    from alos.swarm.code_feeder import add_feed_arguments
+
+    add_feed_arguments(d_p)
     led_p = sub.add_parser("ledger", help="Inspect recent capacity and thermal ledger rows")
     led_p.add_argument("--limit", type=int, default=10)
     _register_spec037_parsers(sub)
@@ -1014,6 +1055,10 @@ def _dispatch_control_cmd(args: argparse.Namespace, paths: RuntimePaths, db_url:
         from alos.swarm.backlog import run_backlog_cli
 
         return run_backlog_cli(args, paths=paths, db_url=db_url)
+    if args.cmd == "feed":
+        from alos.swarm.code_feeder import run_feed_cli
+
+        return run_feed_cli(args, paths=paths, db_url=db_url)
     if args.cmd == "pause":
         latch = QueueHoldLatch(paths.hold_file)
         idle_s = float(args.arm_after_idle)
@@ -1202,6 +1247,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "burn":
         return _run_burn_batch(loop, executor, max_jobs=int(args.max_jobs))
     if args.cmd == "daemon":
+        feed_fn = None
+        if float(args.feed_every_s) > 0:
+            from alos.swarm.code_feeder import build_feed_fn
+
+            feed_fn = build_feed_fn(args, paths, db_url)
         return _run_daemon(
             loop,
             executor=executor,
@@ -1209,6 +1259,8 @@ def main(argv: list[str] | None = None) -> int:
             poll_s=float(args.poll_s),
             ledger_interval_s=float(args.ledger_interval_s),
             max_ticks=args.max_ticks,
+            feed_fn=feed_fn,
+            feed_every_s=float(args.feed_every_s),
         )
     return _run_single_tick(loop, executor, keep_warm=bool(args.keep_warm))
 
