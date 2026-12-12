@@ -45,6 +45,11 @@ def test_declarative_ruleset_manifests_exist_and_enforce_enterprise_controls() -
         for c in main_rules["required_status_checks"]["parameters"]["required_status_checks"]
     ]
     assert "ci-merge-gate" in checks
+    # Spec 038 FR-015: no up-to-date requirement; merge queue is unavailable on user-owned repos.
+    assert (
+        main_rules["required_status_checks"]["parameters"]["strict_required_status_checks_policy"]
+        is False
+    )
 
     tag_rules = {r["type"] for r in bundle["release_tags"]["rules"]}
     assert {"deletion", "non_fast_forward", "update"} <= tag_rules

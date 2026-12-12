@@ -127,3 +127,32 @@ git commit -m "feat(scope): descriptive commit message"
 # 5. Push branch and open PR
 git push origin feat/my-feature
 ```
+
+---
+
+<a id="merge-flow"></a>
+## 7. Merge Flow, Stacks & PR Size
+
+Rules owned by `specs/038-enterprise-cicd-pipeline/` FR-014..FR-018.
+
+### Merge flow
+- A PR merges when `ci-merge-gate` is green and every review thread is resolved. Auto-merge squashes it.
+- `main` does **not** require an up-to-date branch. Do not rebase or click "Update branch" because a PR is behind; rebase only to fix a conflict. Bot rebases are off unless the repository variable `ALOS_REBASE_QUEUE` is `true`.
+- GitHub merge queue is not offered on user-owned repositories. `quality-gate.yml` keeps its `merge_group` trigger for a future move to an organization.
+- Auto Merge needs the `PR_QUEUE_TOKEN` secret (fine-grained PAT: contents, pull requests, actions = write on this repo). Merges made with `GITHUB_TOKEN` start no push-to-`main` workflows; Auto Merge warns when the secret is missing.
+
+### Review threads
+- An unresolved thread blocks the merge with no failing check. After fixing what a thread asks, reply with the fixing commit and **resolve the thread** (PR UI, or the GraphQL `resolveReviewThread` mutation). If you disagree, reply why and leave it for Brandon.
+
+### PR size and content
+- One concern per PR. `pr-size` warns above 300 and fails above 600 changed lines (lockfiles excluded). Ruff fails any function above cyclomatic complexity 12.
+- Fill the three traceability lines in `.github/PULL_REQUEST_TEMPLATE.md`: **SpecKit Feature** (with FR ids) or `N/A`, **Issue** `#N` or `N/A`, **Stack Parent** `#N` or `none`. `pr-governance` reads the live body, so fix the body and re-run failed jobs.
+- Work over 600 lines ships as a stack, not as one PR.
+
+<a id="stacks"></a>
+### Stacks (work that depends on an unmerged PR)
+- When a change needs code from an open PR, **stack it**: do not wait for the merge, do not add it to the parent PR, and do not copy the parent's changes onto a branch from `main`.
+- Use GitHub's native stacked pull requests. Each layer is its own small PR whose base is the layer below; GitHub rebases the upper layers (signed) when the bottom merges, and CI runs on every layer.
+- With the GitHub CLI: `gh extension install github/gh-stack`, then `gh stack init --base main`, `gh stack add <branch>` per layer, `gh stack submit --auto` to push and open the PRs, `gh stack sync` after a lower layer changes or merges.
+- Without `gh stack` (cloud agents): branch each layer from the layer below, open each PR with `base` set to the parent's branch, and set **Stack Parent** to the parent PR. Brandon links them with `gh stack link <bottom-pr> <next-pr> ...`. After the parent merges, rebase the child onto `main` only if GitHub has not already done it.
+- Every layer uses an allowed branch prefix. `stack/<topic>/<n>-<slug>` is available when no other prefix fits.

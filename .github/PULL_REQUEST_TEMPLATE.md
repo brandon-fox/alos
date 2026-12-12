@@ -1,8 +1,11 @@
 ## Summary & Rationale
-<!-- Concise explanation of what changed and why. Keep PRs within 200-400 non-lockfile lines (<=1000 hard limit). -->
+<!-- What changed and why, for ONE concern. CI warns above 300 non-lockfile lines and fails above 600 (GIT_WORKFLOW.md § PR Size). Bigger work ships as a stack. -->
 
 ## Governance & Traceability
-- **SpecKit Feature**: `specs/NNN-feature-name/` *(or `N/A — docs/chore/deps`)*
+<!-- pr-governance fails while any line below still says TODO. -->
+- **SpecKit Feature**: TODO `specs/NNN-feature-name/` (add the FR-XXX ids) or `N/A` for docs/chore/deps
+- **Issue**: TODO `#123` or `N/A`
+- **Stack Parent**: TODO `#123` (the PR this one builds on) or `none`
 - **ADR Reference**: `docs/adr/NNNN-*.md` *(or `N/A`)*
 - **Risk Tier**: `LOW` | `MEDIUM` | `HIGH`
 - **Breaking Change**: `No` | `Yes (describe migration)`
