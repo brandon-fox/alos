@@ -242,3 +242,29 @@ def test_rebase_automation_is_opt_in_and_missing_pat_is_reported() -> None:
     queue_steps = [s for s in jobs["rebase-queue"]["steps"] if s.get("id") == "queue_rebase"]
     assert queue_steps and "vars.ALOS_REBASE_QUEUE == 'true'" in queue_steps[0]["if"]
     assert "PR_QUEUE_TOKEN is not set" in auto_merge
+
+
+@pytest.mark.meta
+def test_pr_body_check_rejects_an_empty_field_before_a_filled_one(tmp_path: Path) -> None:
+    """Spec 038 FR-017: an empty field must not borrow the next line's value."""
+    import subprocess
+    import sys
+
+    parsed = yaml.safe_load((WORKFLOWS_DIR / "quality-gate.yml").read_text(encoding="utf-8"))
+    steps = parsed["jobs"]["pr-governance"]["steps"]
+    run = next(s for s in steps if s.get("name") == "Validate PR body traceability")["run"]
+    script = run.split("<<'PY'\n", 1)[1].rsplit("PY", 1)[0]
+    filled = "- **SpecKit Feature**: N/A\n- **Issue**: N/A\n- **Stack Parent**: none\n"
+    empty = "- **SpecKit Feature**:\n- **Issue**: N/A\n- **Stack Parent**: none\n"
+    results = {}
+    for name, body in (("filled", filled), ("empty", empty)):
+        (tmp_path / "pr_body.md").write_text(body, encoding="utf-8")
+        proc = subprocess.run(  # noqa: S603 - fixed interpreter and script text from this repo
+            [sys.executable, "-c", script],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        results[name] = proc.returncode
+    assert results == {"filled": 0, "empty": 1}

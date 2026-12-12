@@ -93,7 +93,7 @@ jobs:
           }
           errors = []
           for label, pattern in rules.items():
-              m = re.search(rf"\*\*{label}\*\*:\s*(.+)", body)
+              m = re.search(rf"\*\*{label}\*\*:[ \t]*(.+)", body)
               if not m or not re.search(rf"`?({pattern})", m.group(1)) or "TODO" in m.group(1):
                   errors.append(f"**{label}**: must match {pattern}")
           for e in errors:
