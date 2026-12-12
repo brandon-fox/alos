@@ -108,6 +108,13 @@ def _seed_multithread_storm_jobs(
         )
 
 
+def _requeue_storm_job(queue: StickyEpochQueue, job_id: str, *, preempt: bool) -> None:
+    if preempt:
+        queue.release_preempted(job_id, checkpoint_ns=f"ckpt-{job_id}")
+    else:
+        queue.fail_job(job_id, error_msg="transient contention retry")
+
+
 def _run_multithread_storm_workers(queue: StickyEpochQueue) -> list[str]:
     active_leases: set[str] = set()
     double_leased: list[str] = []
@@ -135,21 +142,19 @@ def _run_multithread_storm_workers(queue: StickyEpochQueue) -> list[str]:
                 )
                 if should_fail:
                     failed_once.add(leased.job_id)
+            if should_preempt or should_fail:
+                # Drop our claim before the job becomes leasable again; otherwise a
+                # worker that re-leases it legitimately looks like a double lease, and
+                # a later discard could remove that worker's claim.
+                with state_lock:
+                    active_leases.discard(leased.job_id)
+                _requeue_storm_job(queue, leased.job_id, preempt=should_preempt)
+                continue
             try:
-                if should_preempt or should_fail:
-                    # Drop our claim before the job becomes leasable again; otherwise a
-                    # worker that re-leases it legitimately looks like a double lease.
-                    with state_lock:
-                        active_leases.discard(leased.job_id)
-                if should_preempt:
-                    queue.release_preempted(leased.job_id, checkpoint_ns=f"ckpt-{leased.job_id}")
-                elif should_fail:
-                    queue.fail_job(leased.job_id, error_msg="transient contention retry")
-                else:
-                    if leased.job_id in preempted_once:
-                        assert leased.checkpoint_ns == f"ckpt-{leased.job_id}"
-                        assert leased.attempts == 1
-                    queue.complete_job(leased.job_id, result_json={"worker": wid})
+                if leased.job_id in preempted_once:
+                    assert leased.checkpoint_ns == f"ckpt-{leased.job_id}"
+                    assert leased.attempts == 1
+                queue.complete_job(leased.job_id, result_json={"worker": wid})
             finally:
                 with state_lock:
                     active_leases.discard(leased.job_id)
