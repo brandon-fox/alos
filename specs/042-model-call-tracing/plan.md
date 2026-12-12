@@ -68,14 +68,17 @@ flowchart LR
 
 ## Delivery slices
 
-Each slice is one PR under 300 changed lines, tests first.
+Each slice is one PR under 300 changed lines, tests first. The order puts a browsable UI first: the point of this spec is seeing and tracking model calls beyond command-line logs.
 
-1. Port, `ModelCall`, decorators, Null and JSONL sinks, unit tests. No wiring, no behaviour change.
-2. Wiring: bootstrap, runtime factory, job context in the queue. Stacks on spec 029 part 2. Closes B19.
-3. OTel adapter and the `trace` dependency group.
-4. Phoenix start script and runbook; workstation VERIFYs.
-5. Backfill importer.
-6. 041 verdict annotations (blocked on 041's scorer).
+1. Port and `ModelCall` (T002). No wiring, no behaviour change.
+2. OTel adapter and the `trace` dependency group (T006).
+3. Phoenix start script and runbook (T007).
+4. Backfill importer (T008). First UI milestone: the ~910 queued jobs are browsable in Phoenix, with truncated answers filterable, before any live path changes.
+5. JSONL request log sink (T003).
+6. Wiring for planner and dispatcher (T004), then the queue executor (T005, stacks on spec 029 part 2). Live calls now reach the UI and the log; closes B19.
+7. 041 verdict annotations (T009, blocked on 041's scorer).
+
+Zero-build view until slice 4 lands: `uvx datasette ~/.alos/queue/compute_queue.db --immutable` (queued jobs only, as table rows).
 
 ## Constitution check
 
