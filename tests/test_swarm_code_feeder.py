@@ -162,7 +162,10 @@ def test_symlinks_are_never_read(tmp_path: Path) -> None:
     outside = tmp_path / "secret.py"
     outside.write_text("TOKEN = 'x'\n", "utf-8")
     repo = _repo(tmp_path / "repo")
-    (repo / "pkg" / "link.py").symlink_to(outside)
+    try:
+        (repo / "pkg" / "link.py").symlink_to(outside)
+    except OSError as exc:  # Windows without Developer Mode or admin cannot create symlinks
+        pytest.skip(f"symlinks unavailable here: {exc}")
     refs = {i.source_ref for i in code_items(repo, "owner/r")}
     assert "pkg/link.py" not in refs
     assert "pkg/mod.py" in refs

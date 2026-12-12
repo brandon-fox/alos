@@ -68,19 +68,20 @@ def git(repo: Path, *args: str, stdin: str | None = None, timeout: float = 60.0)
     if git_bin is None:
         raise BuildError("git is not installed")
     env = {k: v for k, v in os.environ.items() if k not in _GIT_ENV_DROP}
+    # Stdin goes as bytes: text mode on Windows rewrites "\n" to "\r\n", and git apply then
+    # rejects an LF patch against the LF files of the worktree.
+    data = stdin.encode("utf-8") if stdin is not None else None
     # Fixed argument vector with the resolved git binary; no shell.
     res = subprocess.run(  # noqa: S603  # nosec B603
         [git_bin, "-C", str(repo), *args],
-        input=stdin,
+        input=data,
         capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
         timeout=timeout,
         env=env,
         check=False,
     )
-    return res.returncode, res.stdout + res.stderr
+    out = res.stdout.decode("utf-8", "replace") + res.stderr.decode("utf-8", "replace")
+    return res.returncode, out
 
 
 def add_worktree(repo: Path, folder: Path, branch: str, base: str = "HEAD") -> None:
