@@ -14,6 +14,7 @@ import pytest
 
 from alos import cli
 from alos.config import bootstrap
+from alos.core.context_assembler import ContextPayload as LegacyContext
 from alos.core.planner import PlannerNode
 from alos.domain.models.context import ContextPayload
 
@@ -85,13 +86,20 @@ def test_mock_mode_keeps_the_keyword_fallback(
     assert out["final_action"]["title"] == "Schedule quarterly review"
 
 
-def test_planner_node_uses_the_injected_use_case() -> None:
+def test_planner_node_uses_the_injected_use_case_with_its_context() -> None:
+    seen: list[Any] = []
+
     class Spy:
         def execute(self, *args: Any, **kwargs: Any) -> str:
+            seen.append(args)
             return "drafted"
 
-    node = PlannerNode(ContextPayload(), planner=Spy())  # type: ignore[arg-type]  # duck-typed spy
-    assert node.generate_draft_action("anything") == "drafted"
+    ctx = LegacyContext(preferences=["No meetings after 5:00 PM"])
+    node = PlannerNode(ctx, planner=Spy())  # type: ignore[arg-type]  # duck-typed spy
+    assert node.generate_draft_action("anything", "too late") == "drafted"
+    query, sent, critique = seen[0]
+    assert (query, critique) == ("anything", "too late")
+    assert isinstance(sent, ContextPayload) and sent.preferences == ctx.preferences
 
 
 def _use_case_calls(path: Path) -> list[int]:

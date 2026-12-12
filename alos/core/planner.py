@@ -2,6 +2,7 @@
 
 from alos.application.use_cases.plan_action import PlanActionUseCase
 from alos.core.context_assembler import ContextPayload
+from alos.domain.models.context import ContextPayload as _DomainContext
 from alos.schemas.actions import BaseAction, GoogleCalendarEvent, TodoistTaskCreate, WebSearchQuery
 
 
@@ -60,4 +61,5 @@ class PlannerNode:
         self, user_query: str, critique_feedback: str | None = None
     ) -> BaseAction:
         """Generate draft action via Ring 2 PlanActionUseCase (Strangler-Fig shim)."""
-        return self._planner.execute(user_query, critique_feedback=critique_feedback)
+        ctx = _DomainContext.model_validate(self.context.model_dump())
+        return self._planner.execute(user_query, ctx, critique_feedback)
