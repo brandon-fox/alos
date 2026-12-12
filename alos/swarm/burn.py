@@ -24,7 +24,16 @@ from alos.swarm.dispatcher import Ollama
 if TYPE_CHECKING:
     from alos.swarm.queue import LeasedJob
 
-BURN_WORKFLOWS = frozenset({"spec_audit", "issue_plan", "task_patch", "test_draft", "review_fix"})
+BURN_WORKFLOWS = frozenset(
+    {
+        "spec_audit",
+        "issue_plan",
+        "task_patch",
+        "test_draft",
+        "review_fix",
+        "code_review",
+    }
+)
 SAFE_TOKEN_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
 WORKFLOW_INSTRUCTIONS: dict[str, str] = {
@@ -33,6 +42,11 @@ WORKFLOW_INSTRUCTIONS: dict[str, str] = {
     "task_patch": "Draft the implementation plan, minimal diff patch, and verification commands.",
     "test_draft": "Write deterministic pytest unit/BDD tests targeting the acceptance criteria.",
     "review_fix": "Resolve the review finding with a root-cause fix and verification diff.",
+    # Spec 029 stage 3 code feeder: read-only output, no drafts.
+    "code_review": (
+        "Review this file. List high-risk claims, likely bugs and missing error handling, each"
+        " with the line it refers to. Do not rewrite the file and do not draft tests."
+    ),
 }
 
 
