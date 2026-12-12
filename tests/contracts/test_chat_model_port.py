@@ -17,7 +17,8 @@ from alos.adapters.outbound.llm import OllamaEmbedder, OllamaLLMAdapter
 from alos.application import ports
 from alos.domain.models.chat import ChatReply
 
-# Recorded Ollama 0.5.x non-streaming responses, trimmed to the fields ALOS reads.
+# Recorded Ollama 0.5.x non-streaming response, trimmed to the fields ALOS reads. The
+# replay echoes the requested model, as Ollama does, so an ignored override is caught.
 _CHAT_RECORDED: dict[str, Any] = {
     "model": "qwen2.5:7b",
     "created_at": "2026-12-12T03:00:00Z",
@@ -44,7 +45,7 @@ def _chat_mock(_: pytest.MonkeyPatch) -> ports.ChatModelPort:
 
 
 def _chat_ollama(mp: pytest.MonkeyPatch) -> ports.ChatModelPort:
-    _recorded(mp, chat_mod, lambda _b: _CHAT_RECORDED)
+    _recorded(mp, chat_mod, lambda b: {**_CHAT_RECORDED, "model": b["model"]})
     return OllamaLLMAdapter(mock_mode=False)
 
 
@@ -89,7 +90,8 @@ def test_chat_reply_is_immutable(chat_adapter: Any) -> None:
 
 
 def test_chat_model_override_is_reported(chat_adapter: Any) -> None:
-    assert chat_adapter.chat(_MSGS, model="ollama/qwen2.5:7b").model == "qwen2.5:7b"
+    assert chat_adapter.chat(_MSGS).model == "qwen2.5:7b"
+    assert chat_adapter.chat(_MSGS, model="ollama/llama3.2:3b").model == "llama3.2:3b"
 
 
 def test_ollama_chat_without_message_content_raises(monkeypatch: pytest.MonkeyPatch) -> None:
