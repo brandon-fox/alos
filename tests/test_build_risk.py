@@ -16,14 +16,14 @@ def diff_for(*paths: str) -> str:
     )
 
 
-LOW = (  # noqa: SIM905
+LOW = (  # noqa: SIM905  # a split string keeps the fixture compact
     "alos/swarm/queue.py tests/test_queue.py docs/swarm.md specs/039-x/tasks.md"
 ).split()
-HIGH = (  # noqa: SIM905
+HIGH = (  # noqa: SIM905  # a split string keeps the fixture compact
     ".github/workflows/quality-gate.yml docs/adr/0028-x.md pyproject.toml "
     "uv.lock Dockerfile.sandbox crates/ade/src/lib.rs README.md"
 ).split()
-PROTECTED = (  # noqa: SIM905
+PROTECTED = (  # noqa: SIM905  # a split string keeps the fixture compact
     ".specify/memory/constitution.md .github/rulesets/main-branch.json .github/CODEOWNERS "
     "alos/templates/build/risk.json alos/swarm/build/risk.py alos/swarm/build/publish.py"
 ).split()
