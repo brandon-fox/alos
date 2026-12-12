@@ -49,6 +49,8 @@ class BuildError(RuntimeError):
 
 @dataclass(frozen=True)
 class StepResult:
+    """Outcome of one git or test step: whether it passed and its trimmed output."""
+
     name: str
     passed: bool
     output: str

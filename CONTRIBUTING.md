@@ -10,6 +10,8 @@ ALOS follows **Spec-Driven Development (SpecKit)**, **Red-Green-Refactor TDD/BDD
 ## 2. SpecKit, ADRs & Testing Requirements
 - Non-trivial features require a `specs/NNN-feature-name/` folder initialized via `.specify/scripts/powershell/create-new-feature.ps1` and architecture decisions recorded via `uv run pyadr new`.
 - Write failing unit and `@mocked` + `@live` BDD tests before implementation (`>= 90%` dual-OS branch coverage).
+- Docstrings follow PEP 257 in the Google style, enforced by ruff's `D` rules (tests, features and migrations are exempt). Rust public items need `///` doc comments: `alos_native` sets `#![warn(missing_docs)]` and CI runs clippy with `-D warnings`. On PyO3 classes those comments are also the Python `__doc__`.
+- See [How ALOS runs today](docs/architecture/index.md) for the C4 views and loop flows; update a diagram in the same PR as the code it describes.
 - Fix lint/type/security issues at the root rather than suppressing them; any unavoidable `# noqa` or `# type: ignore[code]` requires an explicit justification comment.
 
 ## 3. Local Setup & Pre-Push Verification

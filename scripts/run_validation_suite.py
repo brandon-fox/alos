@@ -136,6 +136,7 @@ def _print_gate_results(results: list[GateResult]) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point: run the bounded validation suite lanes and return the exit code."""
     parser = argparse.ArgumentParser(description="Bounded cross-platform ALOS validation suite.")
     parser.add_argument("--skip-live", action="store_true", help="Skip @live GPU/Docker BDD lane")
     parser.add_argument("--require-live", action="store_true", help="Fail if @live is skipped")
