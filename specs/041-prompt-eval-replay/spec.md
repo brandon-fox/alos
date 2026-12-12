@@ -33,6 +33,8 @@ What exists to replay, checked 2026-12-12:
 - Planner calls are not recorded anywhere. They run in-process from `alos ask`, not through the queue, and telemetry spans hold timings only. Real planner traffic is manual and rare, so this spec covers the planner with golden cases, not with replay.
 - `ledger.jsonl` (one line per dispatcher run) and `compute_capacity_ledger` (thermal and capacity rows) hold no prompts. They are not a replay source.
 
+A queue `succeeded` only means the worker returned. In the same snapshot, 16 of the 21 `build` jobs marked `succeeded` had `result_json.status` of `escalated` (five attempts, no diff), and 55 succeeded answers were cut off (`done_reason` is `length`). Payloads carry an `expects` list of required headings, but no code in the repo checks it (VERIFY: a swarm-home script may). On 2026-12-12 a dogfood batch had 97 of 137 jobs succeed in about 10 minutes, and 16 reviews said "nothing found". Neither number says whether any work was done. So the harness needs its own per-job verdict, and a silent pass or a job that did nothing counts as a failure.
+
 ## Requirements
 
 - **FR-4101**: Golden cases live in version-controlled JSONL files, one per suite: `planner` (query, expected `action_type`, required substrings, a fixed "today" date) and `feeder1` (a note snapshot, its expected tags or none, and its size). The planner suite starts from the ten queries of 2026-12-11.
@@ -45,6 +47,26 @@ What exists to replay, checked 2026-12-12:
 - **FR-4108**: Live runs happen only on the workstation, by hand or as one low-priority queue job in the burn window. CI runs the scorers and the replay loop against a scripted fake model only.
 - **FR-4109**: The planner suite exits non-zero when query-derived drafts fall below 8 of 10 or the fallback rate passes one third, so a run states pass or fail against spec 040 without reading numbers.
 - **FR-4110**: Recorded prompts and answers stay on the workstation. Results lines hold metrics and job ids, not prompt text, so a results file can be shared without leaking vault or repo content.
+
+- **FR-4111**: Every replayed or live job gets a verdict of its own, separate from the queue state: `verified` (the evidence check for its type passed), `failed` (a check failed), or `unverified` (no check exists for its type). Success rate is `verified` divided by all jobs. `failed` and `unverified` both count against it, and the queue's `succeeded` is never counted.
+- **FR-4112**: These count as `failed` for every job type: no answer, an empty answer, an answer cut off (`done_reason` is `length`), a missing heading from the payload's `expects` list, an inner status that is not a pass (such as a `build` result of `escalated`), and a result with no artifact where the job type promises one.
+- **FR-4113**: A "nothing found" or "none" answer passes only if it shows what was checked: at least one citation of a real file and line, at the job's `head` commit, whose line contains the cited symbol. A "nothing found" with no checkable citation is `failed`, not a clean result.
+- **FR-4114**: Citations are checked mechanically. Each cited `path:line` must exist at the job's `head` commit, and the cited symbol or quoted text must appear on that line or within two lines of it. A job whose citations mostly fail (more than one in five) is `failed`. Payloads from the backlog feeder record `head`; other producers (`build`, ad hoc prompts) do not. For a job without `head`, citations are checked at the last `main` commit before the job's `created_at`, and the result line marks the commit as inferred. New producers must record `head`.
+- **FR-4115**: Each job type has one evidence check, kept as a small table in code:
+
+| Job type | Verified when |
+| --- | --- |
+| `spec_audit` | The answer has at least one requirement row, or an explicit empty result with a cited `path:line` per FR-4113; every `built` or `partial` row cites a `path:line` that passes FR-4114; every `## Next build items` block parses as JSON with the fields the prompt names |
+| `issue_plan` | Test names under `## Tests first` are valid Python identifiers in a file the prompt listed; `## Acceptance` holds one Given, When and Then |
+| `task_patch` | The diff applies cleanly at `head` (`git apply --check`); the `## Tests` section parses as Python |
+| `build` | The inner status is `passed`, and the stored diff applies cleanly and changes at least one file outside `tests/` (the build prompt asks for a diff only, so there is no separate tests section) |
+| Review jobs (`review_fix` and any `*review*`) | At least one finding or one "checked" line cites a real symbol per FR-4113 and FR-4114 |
+| `test_draft` | The Python block parses (`ast.parse`, which runs nothing) and defines at least one `test_` function; on the workstation, `pytest --collect-only` finds it, run only inside the spec 030 sandbox with a 60-second timeout, because collection imports the code |
+| `bugfix` | The Python block parses and defines the function named in the prompt |
+| `security_audit` | Every rule id named in the prompt appears in the answer next to a cited line of the given code |
+| Any other type | `unverified` until a check is added |
+
+- **FR-4116**: The report shows, per job type, counts of `verified`, `failed` (with the first failed check named) and `unverified`, next to the queue's own `succeeded` count, so the gap between "returned" and "did the work" is visible.
 
 ## Scenarios
 
@@ -102,6 +124,59 @@ Feature: Feeder 1 replay
     When feeder 1 replay starts
     Then that job is reported as context_overflow before any model call
     And the remaining jobs run and are scored
+Feature: A silent pass is a failure
+  Scenario: Build that escalated is not a success
+    Given a build job in state succeeded whose result status is escalated
+    When the job is scored
+    Then its verdict is failed with the check "inner status not passed"
+
+  Scenario: Review that found nothing and checked nothing
+    Given a review answer that says "nothing found" and cites no file or line
+    When the job is scored
+    Then its verdict is failed with the check "no evidence of what was checked"
+
+  Scenario: Review that found nothing after real checks
+    Given a review answer that says "nothing found"
+    And it cites alos/swarm/queue.py:475 with record_ledger_entry, which is on that line at the job's head commit
+    When the job is scored
+    Then its verdict is verified
+
+  Scenario: Invented citation
+    Given a spec_audit row marked built that cites alos/swarm/burn.py:9000
+    And burn.py has fewer lines than that at the job's head commit
+    When the job is scored
+    Then the citation fails and the row does not count as evidence
+
+  Scenario: Truncated answer
+    Given an answer with done_reason length
+    When the job is scored
+    Then its verdict is failed, whatever its text says
+
+  Scenario: Test draft that does not parse
+    Given a test_draft answer whose Python block has a syntax error
+    When the job is scored
+    Then its verdict is failed with the check "does not parse"
+
+  Scenario: Audit with no content
+    Given a spec_audit answer that says "Audit complete" and has no requirement rows
+    When the job is scored
+    Then its verdict is failed with the check "no audit rows"
+
+  Scenario: Job without a recorded head commit
+    Given a review job whose payload has no head
+    When its citations are checked
+    Then they are checked at the last main commit before the job was created
+    And the result marks the commit as inferred
+
+  Scenario: Unknown job type
+    Given a job type with no evidence check
+    When the job is scored
+    Then its verdict is unverified and it counts against the success rate
+
+  Scenario: Fast batch is reported honestly
+    Given 137 jobs of which the queue marks 97 succeeded
+    When the report prints
+    Then it shows the queue's 97 next to the verified count per job type
 ```
 
 ## Success criteria
@@ -109,6 +184,7 @@ Feature: Feeder 1 replay
 - **SC-4101**: The planner suite reproduces the 2026-12-11 numbers on `qwen3-coder:30b` within one case each. VERIFY on the workstation.
 - **SC-4102**: One command compares two models on the planner suite, and the run finishes in under 10 minutes on the workstation. VERIFY.
 - **SC-4103**: Replay of 20 `issue_plan` jobs gives a shape verdict that agrees with the maintainer's own read on at least 8 of 10 sampled answers.
+- **SC-4104**: Scoring the 2026-12-12 dogfood batch gives a verified count per job type, and the maintainer agrees with the verdict on at least 9 of 10 sampled jobs, including at least 3 of the "nothing found" reviews.
 
 ## Kill criteria
 
@@ -117,6 +193,7 @@ Judged by the maintainer on 2027-01-09, with the viability review; nothing monit
 - If the harness has run fewer than 3 times on the workstation by then, it is unused: delete the code and keep only the golden case files.
 - If no run changed a decision (planner model choice, a prompt edit, or the spec 040 kill call), stop adding to it.
 - If replay's shape check disagrees with the maintainer on more than 2 of 10 sampled answers (SC-4103), drop replay scoring and keep only the golden suites.
+- If the verified rate on real batches stays under one half for two weeks, the swarm is mostly producing unused output: stop queuing the job types with the lowest verified rate before adding any more.
 - If the harness code passes about 400 lines, stop growing it and move the suites to pydantic-evals (see plan.md) instead.
 
 ## Out of scope

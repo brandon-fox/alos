@@ -10,7 +10,7 @@
 
 ## Requirement Completeness
 
-- [x] Requirements `FR-4101` through `FR-4110` are testable
+- [x] Requirements `FR-4101` through `FR-4116` are testable
 - [x] Success and kill criteria are defined; kill criteria are judged by the maintainer on 2027-01-09
 - [x] Open items are VERIFY entries mapped to T007
 - [x] Scope is bounded: spec 040 prompts and queue replay only; no judge, dashboard, hosted service or live planner capture
