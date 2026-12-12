@@ -12,11 +12,12 @@ import threading
 import time
 from collections.abc import Iterator
 from contextvars import ContextVar
+from datetime import UTC, datetime, timedelta
 from typing import Any, NamedTuple
 
 from alos.application.ports.outbound import ChatModelPort, ModelTracePort, TelemetryPort
 from alos.application.ports.swarm import InferencePort
-from alos.domain.inference import JobResult, ModelCall
+from alos.domain.inference import JobResult, ModelCall, ModelCallKind
 from alos.domain.models.chat import ChatReply
 
 DROPPED_METRIC = "alos_model_trace_dropped_total"
@@ -108,13 +109,15 @@ class TraceDispatcher:
                 self._telemetry.inc_counter(DROPPED_METRIC, float(count))
 
 
-def _call(kind: str, model: str, started: float, t0: float, **fields: Any) -> ModelCall:
+def _call(
+    kind: ModelCallKind, model: str, started: datetime, t0: float, **fields: Any
+) -> ModelCall:
     job = _JOB.get() or _NO_JOB
     return ModelCall(
         kind=kind,
         model=model,
         started_at=started,
-        latency_ms=(time.perf_counter() - t0) * 1000.0,
+        latency=timedelta(seconds=time.perf_counter() - t0),
         job_id=job.job_id,
         workflow_type=job.workflow_type,
         repo_slug=job.repo_slug,
@@ -152,7 +155,7 @@ class TracedInference:
         if kw.get("schema") is not None:
             fields["schema"] = json.dumps(kw["schema"], sort_keys=True)
         return self._run(
-            "generate",
+            ModelCallKind.GENERATE,
             model,
             fields,
             lambda: self._inner.generate(model, prompt, options=options, **kw),
@@ -161,14 +164,14 @@ class TracedInference:
     def embed(self, model: str, text: str, **kw: Any) -> JobResult:
         """Run the inner embed and record it."""
         return self._run(
-            "embed",
+            ModelCallKind.EMBED,
             model,
             {"host": self._host, "prompt": text},
             lambda: self._inner.embed(model, text, **kw),
         )
 
-    def _run(self, kind: str, model: str, fields: dict[str, Any], fn: Any) -> JobResult:
-        started, t0 = time.time(), time.perf_counter()
+    def _run(self, kind: ModelCallKind, model: str, fields: dict[str, Any], fn: Any) -> JobResult:
+        started, t0 = datetime.now(UTC), time.perf_counter()
         try:
             result: JobResult = fn()
         except Exception as exc:
@@ -197,15 +200,15 @@ class TracedChatModel:
             "messages": tuple((m.get("role", ""), m.get("content", "")) for m in messages),
             "schema": None if schema is None else json.dumps(schema, sort_keys=True),
         }
-        started, t0 = time.time(), time.perf_counter()
+        started, t0 = datetime.now(UTC), time.perf_counter()
         try:
             reply = self._inner.chat(messages, model=model, schema=schema)
         except Exception as exc:
             self._dispatcher.submit(
-                _call("chat", model or "", started, t0, error=_error(exc), **fields)
+                _call(ModelCallKind.CHAT, model or "", started, t0, error=_error(exc), **fields)
             )
             raise
         self._dispatcher.submit(
-            _call("chat", reply.model, started, t0, answer=reply.content, **fields)
+            _call(ModelCallKind.CHAT, reply.model, started, t0, answer=reply.content, **fields)
         )
         return reply

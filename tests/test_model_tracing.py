@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -15,7 +16,7 @@ from alos.adapters.outbound.tracing import (
     job_context,
 )
 from alos.application.ports.outbound import ModelTracePort
-from alos.domain.inference import JobResult, ModelCall
+from alos.domain.inference import JobResult, ModelCall, ModelCallKind
 from alos.domain.models.chat import ChatReply
 
 
@@ -62,7 +63,12 @@ class _Chat:
         return ChatReply(content='{"x": 1}', model="m")
 
 
+_T0 = datetime(2026, 12, 12, tzinfo=UTC)
 _OPEN: list[TraceDispatcher] = []
+
+
+def _embed() -> ModelCall:
+    return ModelCall(kind=ModelCallKind.EMBED, model="m", started_at=_T0, latency=timedelta(0))
 
 
 @pytest.fixture(autouse=True)
@@ -104,7 +110,11 @@ def test_one_record_per_generate_with_job_context() -> None:
     )
     assert (call.tokens_in, call.tokens_out, call.num_ctx, call.num_predict) == (7, 3, 8192, 512)
     assert (call.job_id, call.workflow_type, call.repo_slug) == ("j1", "spec_audit", "alos")
-    assert call.host == "http://127.0.0.1:11435" and call.error is None and call.latency_ms >= 0
+    assert (
+        call.host == "http://127.0.0.1:11435"
+        and call.error is None
+        and call.latency >= timedelta(0)
+    )
 
 
 def test_job_context_ends_with_the_block() -> None:
@@ -168,13 +178,18 @@ def test_truncated_follows_done_reason_length() -> None:
     traced.generate("qwen", "hello", options={}, timeout=5)
     disp.flush()
     assert sink.calls[0].truncated is True
-    assert ModelCall(kind="generate", model="m", started_at=0.0, latency_ms=0.0).truncated is False
+    assert (
+        ModelCall(
+            kind=ModelCallKind.GENERATE, model="m", started_at=_T0, latency=timedelta(0)
+        ).truncated
+        is False
+    )
 
 
 def test_close_delivers_the_queue_then_stops_the_worker() -> None:
     sink, before = _Sink(), set(threading.enumerate())
     disp = TraceDispatcher(sink)
-    disp.submit(ModelCall(kind="embed", model="m", started_at=0.0, latency_ms=1.0))
+    disp.submit(_embed())
     disp.close()
     assert len(sink.calls) == 1
     assert not [t for t in set(threading.enumerate()) - before if t.name == "alos-model-trace"]
@@ -192,7 +207,7 @@ def test_drops_are_published_off_the_callers_thread() -> None:
     sink = _Sink(gate=gate)
     disp = _dispatcher(sink, telemetry=counter, maxsize=1)
     for _ in range(4):
-        disp.submit(ModelCall(kind="embed", model="m", started_at=0.0, latency_ms=1.0))
+        disp.submit(_embed())
     assert seen == []
     gate.set()
     disp.flush()
