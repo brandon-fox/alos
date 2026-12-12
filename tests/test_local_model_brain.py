@@ -19,6 +19,7 @@ import alos.domain.models.actions as act
 from alos.adapters.outbound.llm import OllamaEmbedder, OllamaLLMAdapter
 from alos.application import ports
 from alos.application.use_cases import PlanActionUseCase
+from alos.domain.models.chat import ChatReply
 from alos.domain.models.context import ContextPayload, RAGDocument
 from alos.domain.services.similarity import cosine, top_related
 from alos.swarm import feeders
@@ -181,12 +182,12 @@ class ScriptedChat:
         *,
         model: str | None = None,
         schema: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
+    ) -> ChatReply:
         self.calls.append({"messages": messages, "schema": schema})
         nxt = self.answers.pop(0)
         if isinstance(nxt, Exception):
             raise nxt
-        return {"message": {"role": "assistant", "content": nxt}}
+        return ChatReply(content=nxt, model=model or "scripted")
 
 
 def _tracer() -> MagicMock:
