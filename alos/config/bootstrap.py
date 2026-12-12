@@ -9,11 +9,19 @@ import alos.adapters.outbound.db as _db
 import alos.application.ports.outbound as _p
 import alos.application.use_cases as _uc
 from alos.adapters.outbound.integrations import MCPGatewayAdapter
+from alos.adapters.outbound.llm import OllamaLLMAdapter
 from alos.adapters.outbound.rag import BM25VaultMemoryStore
 from alos.adapters.outbound.vault import FilesystemVaultAdapter
 from alos.config.settings import ALOSSettings
 from alos.core.config import ALOSConfig
 from alos.db.session import DatabaseManager
+
+
+def _planner_model(cfg: ALOSConfig) -> OllamaLLMAdapter | None:
+    """FR-4009: the planner calls the local model only when mock mode is off."""
+    if cfg.mock_mode:
+        return None
+    return OllamaLLMAdapter(cfg.ollama_base_url, cfg.ollama_model, timeout=cfg.planner_timeout_s)
 
 
 @dataclass
@@ -60,7 +68,7 @@ class BootstrapContainer:
         )
         ctx_uc = _uc.AssembleContextUseCase(vault, mem, tr)
         pln_uc, ev_uc = (
-            _uc.PlanActionUseCase(tracer=tr),
+            _uc.PlanActionUseCase(tracer=tr, llm=_planner_model(cfg)),
             _uc.EvaluateActionUseCase(decision_logger=dlog, tracer=tr),
         )
         orch = _uc.DualLoopOrchestrator(ctx_uc, pln_uc, ev_uc, mcp, approval_gate, alog, tr)

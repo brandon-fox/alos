@@ -1,4 +1,7 @@
-"""Ring 3 driven Ollama loopback HTTP adapter (/api/generate & /api/chat) with mock fallback."""
+"""Ring 3 driven Ollama loopback HTTP adapter (/api/generate & /api/chat) with mock fallback.
+
+Implements ChatModelPort (spec 040, FR-4006).
+"""
 
 from __future__ import annotations
 
@@ -37,11 +40,20 @@ class OllamaLLMAdapter:
         ext = {"system": system} if system else {}
         return self._call("/api/generate", {"model": m, "prompt": prompt, "stream": False, **ext})
 
-    def chat(self, messages: list[dict[str, str]], *, model: str | None = None) -> _M:
-        """Invoke /api/chat (non-streaming) or return deterministic mock assistant message."""
+    def chat(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        model: str | None = None,
+        schema: _M | None = None,
+    ) -> _M:
+        """Invoke /api/chat (non-streaming), constrained to ``schema`` when given, or mock."""
         m = (model or self.model).removeprefix("ollama/")
         if self.mock_mode:
             txt = messages[-1].get("content", "") if messages else ""
             msg = {"role": "assistant", "content": f"[mock:{m}] {txt}"}
             return {"model": m, "message": msg, "done": True}
-        return self._call("/api/chat", {"model": m, "messages": messages, "stream": False})
+        body: _M = {"model": m, "messages": messages, "stream": False}
+        if schema is not None:
+            body["format"], body["options"] = schema, {"temperature": 0}
+        return self._call("/api/chat", body)

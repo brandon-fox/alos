@@ -4,7 +4,9 @@ from alos.application.ports.inbound import AssembleContextHandler as AssembleCon
 from alos.application.ports.inbound import EvaluateActionHandler as EvaluateActionHandler
 from alos.application.ports.inbound import PlanActionHandler as PlanActionHandler
 from alos.application.ports.outbound import AuditLoggerPort as AuditLoggerPort
+from alos.application.ports.outbound import ChatModelPort as ChatModelPort
 from alos.application.ports.outbound import DecisionLoggerPort as DecisionLoggerPort
+from alos.application.ports.outbound import EmbedderPort as EmbedderPort
 from alos.application.ports.outbound import HumanApprovalGatePort as HumanApprovalGatePort
 from alos.application.ports.outbound import MCPGatewayPort as MCPGatewayPort
 from alos.application.ports.outbound import MemoryStorePort as MemoryStorePort
