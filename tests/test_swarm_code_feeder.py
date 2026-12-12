@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import subprocess
 import threading
 from pathlib import Path
 
@@ -179,3 +181,51 @@ def test_unreadable_file_is_skipped_not_fatal(
     monkeypatch.setattr(Path, "read_bytes", flaky)
     refs = {i.source_ref for i in code_items(repo, "owner/r")}
     assert refs == {"specs/001-demo/spec.md"}
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_git_checkout_queues_only_tracked_files(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    (repo / "pkg").mkdir(parents=True)
+    (repo / "pkg" / "tracked.py").write_text("a = 1\n", "utf-8")
+    (repo / "pkg" / "untracked.py").write_text("b = 1\n", "utf-8")
+    (repo / "pkg" / "ignored.py").write_text("c = 1\n", "utf-8")
+    (repo / ".gitignore").write_text("pkg/ignored.py\n", "utf-8")
+    git = shutil.which("git") or "git"
+    subprocess.run([git, "init", "-q", str(repo)], check=True)  # noqa: S603
+    subprocess.run([git, "-C", str(repo), "add", "pkg/tracked.py", ".gitignore"], check=True)  # noqa: S603
+    refs = {i.source_ref for i in code_items(repo, "owner/r")}
+    assert refs == {"pkg/tracked.py"}
+
+
+def test_overlapping_feed_skips_ids_another_feed_queued(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A second feed that read the queue before the first inserted must not abort."""
+    repo = _repo(tmp_path / "repo")
+    paths = RuntimePaths.resolve(tmp_path / "home")
+    db_url = paths.resolve_db_url()
+    run_feeders(db_url, paths, repos={"r": repo}, max_jobs=50)
+
+    real_scalars = __import__("sqlalchemy.orm", fromlist=["Session"]).Session.scalars
+
+    def stale_scalars(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+        return iter(())  # pretend nothing was queued when this feed read the queue
+
+    monkeypatch.setattr("sqlalchemy.orm.Session.scalars", stale_scalars)
+    second = run_feeders(db_url, paths, repos={"r": repo}, max_jobs=50)
+    monkeypatch.setattr("sqlalchemy.orm.Session.scalars", real_scalars)
+    assert second["queued"] == 0
+    assert second["skipped_unchanged"] == 2
+
+
+def test_missing_checkout_is_reported_not_silent(tmp_path: Path) -> None:
+    paths = RuntimePaths.resolve(tmp_path / "home")
+    result = run_feeders(
+        paths.resolve_db_url(), paths, repos={"gone/repo": tmp_path / "nope"}, max_jobs=5
+    )
+    assert result["missing_repos"] == ["gone/repo"]
+    rc = main(
+        ["--home", str(tmp_path / "home"), "--mock", "feed", "--repo", f"x/y={tmp_path / 'nope'}"]
+    )
+    assert rc == 2

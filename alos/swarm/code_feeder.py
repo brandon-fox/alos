@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from alos.db.models import ComputeQueueJobModel
 from alos.db.session import DatabaseManager
@@ -164,7 +165,11 @@ def run_feeders(
     """Queue every changed input, newest first, up to ``max_jobs``; the rest wait for next feed."""
     bootstrap_home(home=paths.root, db_url=db_url)
     candidates: list[FeedItem] = []
+    missing: list[str] = []
     for slug, root in repos.items():
+        if not Path(root).is_dir():
+            missing.append(slug)  # a checkout that vanished must not read as "nothing changed"
+            continue
         candidates.extend(code_items(Path(root), slug))
 
     db = DatabaseManager(db_url=db_url)
@@ -177,24 +182,32 @@ def run_feeders(
     from alos.swarm.queue import StickyEpochQueue
 
     queue = StickyEpochQueue(db=db)
+    inserted: list[FeedItem] = []
+    raced = 0
     for item in take:
-        queue.enqueue(
-            job_id=item.job_id,
-            repo_slug=item.repo_slug,
-            workflow_type=item.workflow_type,
-            model_tier=item.model_tier,
-            priority=FEED_PRIORITY,
-            payload=item.payload,
-        )
+        try:
+            queue.enqueue(
+                job_id=item.job_id,
+                repo_slug=item.repo_slug,
+                workflow_type=item.workflow_type,
+                model_tier=item.model_tier,
+                priority=FEED_PRIORITY,
+                payload=item.payload,
+            )
+        except IntegrityError:
+            raced += 1  # an overlapping feed queued this id first
+            continue
+        inserted.append(item)
     by_workflow: dict[str, int] = {}
-    for item in take:
+    for item in inserted:
         by_workflow[item.workflow_type] = by_workflow.get(item.workflow_type, 0) + 1
     return {
-        "queued": len(take),
-        "skipped_unchanged": len(candidates) - len(changed),
+        "queued": len(inserted),
+        "skipped_unchanged": len(candidates) - len(changed) + raced,
         "deferred": len(changed) - len(take),
+        "missing_repos": missing,
         "by_workflow": by_workflow,
-        "job_ids": [i.job_id for i in take],
+        "job_ids": [i.job_id for i in inserted],
     }
 
 
@@ -205,7 +218,10 @@ def parse_repo_mappings(entries: Sequence[str]) -> dict[str, Path]:
         slug, sep, path = entry.partition("=")
         if not sep or not slug.strip() or not path.strip():
             raise ValueError(f"expected SLUG=PATH, got {entry!r}")
-        out[slug.strip()] = Path(path.strip()).expanduser()
+        root = Path(path.strip()).expanduser()
+        if not root.is_dir():
+            raise ValueError(f"repository path for {slug.strip()!r} is not a directory: {root}")
+        out[slug.strip()] = root
     return out
 
 
