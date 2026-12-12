@@ -69,6 +69,40 @@ As a platform operator running ALOS locally or in containers, I want stateless w
 1. **Given** an existing `decision_log.jsonl` containing prior `D-001..D-005` records, **When** a fresh process starts and logs a decision, **Then** the next record is assigned `D-006` without collision.
 2. **Given** a running scheduler or worker receiving `SIGTERM` or `SIGINT`, **When** shutdown initiates, **Then** active tasks drain (`wait=True`), database pools dispose, child servers/containers terminate cleanly, and diagnostic logs emit to `stdout`/`stderr`.
 
+---
+
+### User Story 5 - Ports Speak ALOS Types, Not Vendor Payloads (Priority: P2)
+
+As an ALOS maintainer, I want every outbound model port to return an ALOS domain type, so any adapter (Ollama, mock, a future runner) can stand in for another without callers indexing into a vendor's raw response (SOLID LSP).
+
+**Why this priority**: `ChatModelPort.chat` returned Ollama's raw dict and `PlanActionUseCase` read `resp["message"]["content"]`, so no other chat adapter could substitute for Ollama.
+
+**Independent Test**: Run `tests/contracts/` against every registered adapter; each passes the same assertions.
+
+**Acceptance Scenarios** (loose Gherkin):
+
+```gherkin
+Feature: Ports speak ALOS types
+
+  Scenario: Chat replies are a domain type
+    Given any ChatModelPort adapter (Ollama, mock)
+    When chat() is called with or without a schema
+    Then it returns a ChatReply with content and model fields
+    And no caller indexes into a raw response dict
+
+  Scenario: One contract suite per port
+    Given the ChatModelPort and EmbedderPort contract tests
+    When they run against the Ollama adapter (recorded HTTP) and the mock adapter
+    Then both pass the same assertions
+
+  Scenario: A malformed vendor reply fails loudly
+    Given the Ollama adapter receives a /api/chat body with no message.content
+    When chat() maps it
+    Then it raises RuntimeError and the planner falls back to the keyword registry
+```
+
+Deferred (Brandon, 2026-12-12): `WorkflowOrchestratorPort` still returns `N8nExecutionResponse` from the domain; n8n stays as-is for now.
+
 ### Edge Cases
 
 - Missing `.env` file or unset optional environment variables fall back to safe local-first defaults (`vault`, `logs/*.jsonl`) without hardcoded production credentials.
@@ -98,6 +132,8 @@ As a platform operator running ALOS locally or in containers, I want stateless w
 - **FR-3616**: Every refactor increment MUST deliver an independently testable `200-400` line slice (clearing the `400`-line soft warning and `1,000`-line hard gate), include `@mocked` and `@live` BDD scenarios, sustain `>= 90%` coverage (`>= 75%` MyPy file precision), and pass all required CI status checks (ADR-0024).
 - **FR-3617**: Every created or refactored module, public class, and public function MUST carry accurate Google/PEP-257 docstrings (`audit-docstrings` == 0 missing), updated inline architectural/ring-boundary design comments, and zero `TODO|FIXME|HACK|XXX|NOSONAR` debt markers.
 - **FR-3618**: Documentation and architectural diagrams across `docs/architecture.md`, `README.md` (preserving First-ADE Axioms `A1`, `A8`, `A9`), `docs/getting_started.md`, `docs/specs_setup.md`, and regenerated `docs/traceability.md` MUST match the live Hexagonal topology, Twelve-Factor CLI, and SQLAlchemy models with zero stale references.
+- **FR-3619**: `ChatModelPort.chat` MUST return the frozen domain model `ChatReply` (`content: str`, `model: str`); adapters map vendor payloads and raise `RuntimeError` when the payload lacks the answer (SOLID LSP).
+- **FR-3620**: Every `ChatModelPort` and `EmbedderPort` adapter MUST pass one shared contract suite in `tests/contracts/`, parametrized over all adapters, with recorded HTTP for network adapters (SOLID LSP).
 
 ### Key Entities
 

@@ -45,7 +45,7 @@ def test_mcp_n8n_mock_and_ollama_adapters() -> None:
 
     bot = llm_mod.OllamaLLMAdapter(model="ollama/qwen2.5:7b", mock_mode=True)
     assert "hi" in bot.generate("hi")["response"]
-    assert "yo" in bot.chat([{"role": "user", "content": "yo"}])["message"]["content"]
+    assert "yo" in bot.chat([{"role": "user", "content": "yo"}]).content
     with pytest.raises(ValueError, match="http"):
         llm_mod.OllamaLLMAdapter(base_url="file:///x")  # hygiene: allow
     with pytest.raises(ValueError, match="http"):
@@ -91,7 +91,7 @@ def test_live_loopback_http_n8n_and_ollama_adapters() -> None:
         assert n8n.trigger_workflow({"workflow_id": "wf-fail"}).status_code == 500
         bot = llm_mod.OllamaLLMAdapter(base_url=base, model="qwen2.5:7b", mock_mode=False)
         assert bot.generate("hi", system="brief")["response"] == "live-gen"
-        assert bot.chat([{"role": "user", "content": "hi"}])["message"]["content"] == "live-chat"
+        assert bot.chat([{"role": "user", "content": "hi"}]).content == "live-chat"
         with pytest.raises(RuntimeError, match="Ollama HTTP 500"):
             bot._call("/webhook/wf-fail", {"model": "x"})
     finally:
