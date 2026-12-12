@@ -4,7 +4,7 @@
 
 ## Summary
 
-One port (`ModelTracePort`), two decorators (`TracedInference`, `TracedChatModel`), three sinks (Null, JSONL request log, OTel), wired only in the composition root. Phoenix runs beside ALOS as an optional local trace UI. Phase 1 (the JSONL request log) fixes B19 on its own; each later phase ships alone.
+One port (`ModelTracePort`), two decorators (`TracedInference`, `TracedChatModel`), three sinks (Null, JSONL request log, OTel), wired only in the composition root. Phoenix runs beside ALOS as an optional local trace UI. Slices 1 to 4 put backfilled history in the Phoenix UI; slice 6 closes B19 for live calls. Each slice ships alone.
 
 ## Decision: Phoenix plus an OTel port
 
@@ -52,19 +52,19 @@ flowchart LR
 
 ## Source layout
 
-| File | Change | Phase |
+| File | Change | Slice |
 | --- | --- | --- |
-| `alos/domain/inference.py` | `ModelCall` dataclass | 1 |
+| `alos/domain/inference.py` | `ModelCall` dataclass (with `truncated`) | 1 |
 | `alos/application/ports/outbound.py` | `ModelTracePort` | 1 |
 | `alos/adapters/outbound/tracing/decorators.py` | `TracedInference`, `TracedChatModel`, job-context manager, background worker | 1 |
-| `alos/adapters/outbound/tracing/sinks.py` | `NullModelTracer`, `JsonlModelTracer`, `FanOutTracer` | 1 |
-| `alos/config/bootstrap.py`, runtime factory | Wiring per FR-4206 | 2 |
-| `alos/swarm/queue.py` | One job-context line around the executor call | 2 |
-| `alos/adapters/outbound/tracing/otel.py` | `OtelModelTracer` | 3 |
-| `pyproject.toml` | `trace` dependency group | 3 |
-| `scripts/phoenix.ps1`, `docs/observability.md` | Phoenix start script and runbook | 4 |
-| `alos/cli` trace subcommand | `alos trace backfill` | 5 |
-| 041 scorer | Annotation post | 6 |
+| `alos/adapters/outbound/tracing/sinks.py` | `NullModelTracer`, `JsonlModelTracer`, `FanOutTracer` | 5 |
+| `alos/config/bootstrap.py`, runtime factory | Wiring per FR-4206 | 6 |
+| `alos/swarm/queue.py` | One job-context line around the executor call | 6 |
+| `alos/adapters/outbound/tracing/otel.py` | `OtelModelTracer` | 2 |
+| `pyproject.toml` | `trace` dependency group | 2 |
+| `scripts/phoenix.ps1`, `docs/observability.md` | Phoenix start script and runbook | 3 |
+| `alos/cli` trace subcommand | `alos trace backfill` | 4 |
+| 041 scorer | Annotation post | 7 |
 
 ## Delivery slices
 
