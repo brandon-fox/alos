@@ -364,6 +364,43 @@ Judged by the maintainer at the weekly review after two weeks of nights; nothing
 - Code: no pull request that started from swarm output has merged in 14 days.
 - Research: the cloud lane's quota or headless mode cannot carry 5 requests a night.
 
+## Inference through ports
+
+The swarm owns scheduling, preemption, budgets and the ledger. How a model or agent is
+called is an adapter behind a port, so a new runner is added without editing `alos/swarm/`.
+`alos/adapters/outbound/llm/ollama_host.py` is the only module that knows Ollama's HTTP API.
+This is a move: preemption logic, slot sizing and the ledger format do not change.
+
+```gherkin
+Feature: Swarm jobs run through ports
+
+  Scenario: Generation goes through one port
+    Given a job of class prose
+    When the queue runs it
+    Then it calls InferencePort.generate, not urllib
+    And the Ollama adapter is the only module that knows /api/generate
+
+  Scenario: Model lifecycle is a separate port
+    Given the governor preempts for a game
+    When it unloads models
+    Then it calls ModelHostPort.unload and stops the server process it started
+    And the governor holds no Ollama URLs
+
+  Scenario: A new runner needs no swarm edit
+    Given an AgentRunnerPort fake registered for class "agent"
+    When a job of class agent is queued
+    Then the queue runs it through the fake
+    And no file under alos/swarm changed to add it
+
+  Scenario: One setting names the Ollama host
+    When ALOS_OLLAMA_BASE_URL is set
+    Then the dispatcher, governor, queue and feeders all use it
+    And ALOS_SWARM_OLLAMA is read only as a deprecated alias with a warning
+```
+
+"Class" in the runner scenario is the queue job's `workflow_type`. A registered runner takes
+the job instead of the model executor, and no model tier is warmed for it.
+
 ## Out of scope
 
 Workers with tools, worker-to-worker conversation, dependent jobs (a second manifest planned
