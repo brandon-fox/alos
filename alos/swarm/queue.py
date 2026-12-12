@@ -35,6 +35,7 @@ from alos.runtime import (
     SingleInstanceLock,
     allocate_free_port,
     bootstrap_home,
+    load_env_file,
     query_jobs,
     query_ledger,
     review_jobs,
@@ -1229,6 +1230,7 @@ def main(argv: list[str] | None = None) -> int:
     """CLI entry point for ALOS compute runtime, governor, queue, and ledger."""
     args = _build_parser().parse_args(argv)
     paths = RuntimePaths.resolve(args.home)
+    load_env_file(paths.env_file)
     db_url = paths.resolve_db_url(args.db_url)
     mock_mode = bool(args.mock)
 
