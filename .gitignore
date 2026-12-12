@@ -22,6 +22,7 @@
 .Python
 build/
 !alos/swarm/build/
+!alos/templates/build/
 develop-eggs/
 dist/
 downloads/

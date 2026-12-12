@@ -18,8 +18,8 @@ Every implementation task starts with a failing test (`pytest` and, where a scen
 - [ ] T005 [US1] Implement the grace window in `alos/swarm/governor.py`; once green, drop the raised `ALOS_FOREIGN_VRAM_LIMIT_MB` from the workstation
 - [x] T005a [US2] Turn thinking off by default, fail empty answers and record a per-call trace in the job result and `logs/generation_trace.jsonl` (FR-3917, FR-3918) in `alos/swarm/queue.py` and `alos/swarm/burn.py`, with `tests/test_generation_trace.py`
 - [ ] T005b [US2] Check review answers against their evidence before they count as done (FR-3919) in `alos/swarm/`, with failing tests first
-- [ ] T006 [P] [US3] Failing tests for the LOW / HIGH / PROTECTED classifier over fixture diffs, including that `risk.json` and the build modules classify as PROTECTED, in `tests/test_build_risk.py`
-- [ ] T007 [US3] Implement `alos/swarm/build/risk.py` and `alos/templates/build/risk.json`
+- [x] T006 [P] [US3] Failing tests for the LOW / HIGH / PROTECTED classifier over fixture diffs, including that `risk.json` and the build modules classify as PROTECTED, in `tests/test_build_risk.py`
+- [x] T007 [US3] Implement `alos/swarm/build/risk.py` and `alos/templates/build/risk.json`
 - [x] T008 [P] [US1] Failing tests for the leak scanner (local paths, usernames, machine names, non-noreply emails) in `tests/test_build_leak.py`
 - [x] T009 [US1] Implement `alos/swarm/build/leak.py` (generic patterns in code; personal terms read from `ALOS_HOME/config/leak_terms.txt` so they never reach git)
 
@@ -45,6 +45,8 @@ Every implementation task starts with a failing test (`pytest` and, where a scen
 
 - [ ] T018 [P] [US1] [US4] Failing tests with a fake GitHub client for API commit creation, branch naming, PR body, `do-not-merge` on PROTECTED, the merge cap, the post-merge watch, auto-hold, revert PR and hold auto-clear, in `tests/test_build_publish.py`
 - [ ] T019 [US1] [US4] Implement `alos/swarm/build/publish.py` on `gh api` (`createCommitOnBranch`, PR create, check-run reads)
+  - Done so far (T018/T019 US1 half): API commit, branch naming, PR body, labels, `do-not-merge` on PROTECTED and HIGH, merge cap, `push_unavailable`; wired into the `build` hook behind `ALOS_BUILD_PUBLISH=1`, attempts based on `origin/main`. Every loop PR stays on `do-not-merge` unless `ALOS_BUILD_AUTOMERGE=1`.
+  - Open (US4 half): post-merge watch, auto-hold, revert PR, hold auto-clear; HIGH checks (FR-3908); escalation list entry for PROTECTED (FR-3911)
 - [ ] T020 [US1] Resolve V7: one fixture PR created through the API squash-merges through Auto Merge after `ci-merge-gate`
 
 ## Phase 6: Dogfood and read-out (`PR-8`)
