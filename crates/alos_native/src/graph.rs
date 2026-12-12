@@ -1,3 +1,8 @@
+//! Undirected note-link graph with a depth-limited neighbourhood query.
+//!
+//! Nodes are note names; an edge means one note links the other. Python twin: the
+//! NetworkX graph in `alos/memory/obsidian_graph.py`.
+
 use petgraph::graph::NodeIndex;
 use petgraph::visit::Bfs;
 use petgraph::Graph;
@@ -5,6 +10,7 @@ use pyo3::prelude::*;
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
+/// Graph of note names joined by wiki links. Edges have no direction.
 #[pyclass]
 pub struct FastGraphEngine {
     graph: Graph<String, (), petgraph::Undirected>,
@@ -13,6 +19,7 @@ pub struct FastGraphEngine {
 
 #[pymethods]
 impl FastGraphEngine {
+    /// Creates an empty graph.
     #[new]
     pub fn new() -> Self {
         FastGraphEngine {
@@ -21,6 +28,7 @@ impl FastGraphEngine {
         }
     }
 
+    /// Adds a note by name. Adding a name that is already present does nothing.
     pub fn add_node(&mut self, name: String) {
         if let Entry::Vacant(slot) = self.node_map.entry(name) {
             let idx = self.graph.add_node(slot.key().clone());
@@ -28,6 +36,7 @@ impl FastGraphEngine {
         }
     }
 
+    /// Links two notes, adding either one first if it is missing.
     pub fn add_edge(&mut self, from_node: String, to_node: String) {
         self.add_node(from_node.clone());
         self.add_node(to_node.clone());
@@ -37,6 +46,10 @@ impl FastGraphEngine {
         self.graph.add_edge(from_idx, to_idx, ());
     }
 
+    /// Returns every note within `depth` links of `center_note`, the centre included.
+    ///
+    /// Order is unspecified. `depth` 0 returns only the centre. An unknown centre returns a
+    /// list holding just that name, so callers never need a separate existence check.
     pub fn get_neighborhood(&self, center_note: String, depth: usize) -> PyResult<Vec<String>> {
         let center_idx = match self.node_map.get(&center_note) {
             Some(&idx) => idx,
