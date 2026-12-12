@@ -68,6 +68,7 @@ def _best_adr(words: list[str], adrs: list[Path]) -> Path | None:
 def generate_traceability(
     repo: Path, features_dir: str = "tests/features"
 ) -> tuple[str, dict[str, int]]:
+    """Return the traceability Markdown and its counts (specs, features, ADRs, FRs, gaps)."""
     repo = repo.resolve()
     spec_dirs = sorted(
         d for d in (repo / "specs").iterdir() if d.is_dir() and SPEC_DIR_RE.match(d.name)
@@ -136,6 +137,7 @@ def generate_traceability(
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point: write the traceability report (unless --dry-run) and print its stats."""
     parser = argparse.ArgumentParser(
         description="Generate cross-platform ALOS traceability report."
     )

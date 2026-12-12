@@ -37,10 +37,12 @@ class ScenarioTarget:
 
     @property
     def location(self) -> str:
+        """Return ``feature_path:line``, the form behave accepts on its command line."""
         return f"{self.feature_path}:{self.line}"
 
     @property
     def is_live_or_hardware(self) -> bool:
+        """Return True when the scenario needs a GPU, Docker or a live service."""
         return bool(self.tags & {"live", "docker_live", "docker_only"})
 
 
@@ -243,6 +245,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point: run Behave scenarios in parallel, @live ones serially; return exit code."""
     args = _build_parser().parse_args(argv)
 
     tag_expr = _resolve_profile_tags(args.profile, args.tags)

@@ -101,6 +101,7 @@ select = [
     "UP",   # pyupgrade (modern Python 3.10+ syntax enforcement)
     "SIM",  # flake8-simplify (code simplification rules)
     "PL",   # Pylint (refactoring, code smells, design checks)
+    "D",    # pydocstyle (PEP 257 docstrings, Google convention below)
 ]
 ignore = [
     "S101",    # Use of assert in tests
@@ -108,11 +109,18 @@ ignore = [
     "PLR0913", # Too many arguments in function definition
     "PLR0917", # Too many positional arguments
     "PLC0415", # Top-level import (lazy circular dependency resolution)
+    "D105",    # Magic methods: behaviour is defined by the data model, not the docstring
+    "D107",    # __init__: Google style documents constructor args in the class docstring
 ]
 
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S101", "S105", "S106", "PLC0415"]
-"features/**" = ["S101", "PLC0415"]
+"tests/*" = ["S101", "S105", "S106", "PLC0415", "D"]
+"features/**" = ["S101", "PLC0415", "D"]
+"alembic/**" = ["D"]
+".github/scripts/**" = ["D"]
 
 [tool.behave]
 paths = ["features"]

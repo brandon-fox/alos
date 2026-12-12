@@ -25,6 +25,7 @@ except (ImportError, AttributeError):
 
 class ObsidianGraphEngine:
     """Graph engine connecting Obsidian notes via [[WikiLink]] references.
+
     Uses NetworkX or petgraph native extension when available.
     """
 

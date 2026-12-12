@@ -25,8 +25,9 @@ except (ImportError, AttributeError):
 
 
 class ObsidianVaultParser:
-    """Parses Obsidian Markdown vault notes extracting YAML frontmatter,
-    tags, and [[WikiLink]] references. Uses Rust native extension when available.
+    """Parse Obsidian notes into frontmatter, tags and [[WikiLink]] references.
+
+    Uses Rust native extension when available.
     """
 
     def __init__(
