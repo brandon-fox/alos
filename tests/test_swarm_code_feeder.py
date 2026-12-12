@@ -24,6 +24,15 @@ from alos.swarm.queue import _build_default_stack, _run_daemon, main, mock_promp
 BODY = "def f(x):\n" + "".join(f"    x += {n}\n" for n in range(8)) + "    return x\n"
 
 
+def _git(repo: Path, *args: str) -> str:
+    """Run git in a test repo and return stdout."""
+    git = shutil.which("git") or "git"
+    # Fixed argv built from test literals and a temp path; no shell, no user input.
+    return subprocess.run(  # noqa: S603
+        [git, "-C", str(repo), *args], capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
 def _repo(root: Path) -> Path:
     (root / "specs" / "001-demo").mkdir(parents=True)
     (root / "specs" / "001-demo" / "spec.md").write_text("# Demo\nStatus: Draft\n", "utf-8")
@@ -145,15 +154,21 @@ def test_trivial_files_are_not_reviewed(tmp_path: Path) -> None:
 def test_payload_records_head_commit(tmp_path: Path) -> None:
     """Spec 041 FR-4114: new producers record head, so citations are checked at the right commit."""
     repo = _repo(tmp_path / "repo")
-    git = shutil.which("git") or "git"
-    ident = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
-    ident += ["-c", "commit.gpgsign=false"]
-    subprocess.run([git, "init", "-q", str(repo)], check=True)  # noqa: S603
-    subprocess.run([git, "-C", str(repo), "add", "-A"], check=True)  # noqa: S603
-    subprocess.run([git, "-C", str(repo), *ident, "commit", "-qm", "init"], check=True)  # noqa: S603
-    head = subprocess.run(  # noqa: S603
-        [git, "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True, check=True
-    ).stdout.strip()
+    _git(repo.parent, "init", "-q", str(repo))
+    _git(repo, "add", "-A")
+    _git(
+        repo,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-qm",
+        "init",
+    )
+    head = _git(repo, "rev-parse", "HEAD")
     items = code_items(repo, "owner/r")
     assert items and all(i.payload["head"] == head for i in items)
 
