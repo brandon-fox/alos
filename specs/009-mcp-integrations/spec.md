@@ -6,6 +6,8 @@
 
 **Status**: Active
 
+**Implementation**: Scaffold (2026-12-12: MCPGateway runs in mock mode; no real tool server is wired)
+
 **Constitution Reference**: `.specify/memory/constitution.md` — Article II §2 (Scoped Ephemeral Calls), Article I §2 (Deterministic Schemas)
 
 ---

@@ -16,6 +16,7 @@ from alos import cli
 from alos.config import bootstrap
 from alos.core.context_assembler import ContextPayload as LegacyContext
 from alos.core.planner import PlannerNode
+from alos.domain.models.chat import ChatReply
 from alos.domain.models.context import ContextPayload
 
 _TASK = {"action_type": "todoist_create_task", "title": "Renew passport", "priority": 2}
@@ -42,9 +43,9 @@ class FakeChat:
         *,
         model: str | None = None,
         schema: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
+    ) -> ChatReply:
         self.calls.append(messages)
-        return {"message": {"role": "assistant", "content": json.dumps(_TASK)}}
+        return ChatReply(content=json.dumps(_TASK), model=model or "fake")
 
 
 @pytest.fixture

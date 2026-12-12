@@ -10,6 +10,7 @@ import alos.domain.models.context as ctx
 import alos.domain.models.speckit as spk
 import alos.domain.models.workflow as wf
 from alos.domain.models.actions import BaseAction as _Act
+from alos.domain.models.chat import ChatReply as _Reply
 from alos.domain.models.evaluation import EvaluationResult as _Eval
 
 _Map = dict[str, Any]
@@ -77,8 +78,8 @@ class ChatModelPort(Protocol):
         *,
         model: str | None = None,
         schema: _Map | None = None,
-    ) -> _Map:
-        """Return the raw chat response; ``message.content`` holds the answer."""
+    ) -> _Reply:
+        """Return the assistant's answer as a ChatReply, whatever the vendor payload was."""
 
 
 @runtime_checkable

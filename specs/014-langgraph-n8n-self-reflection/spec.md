@@ -6,6 +6,8 @@
 
 **Status**: Active
 
+**Implementation**: Scaffold (2026-12-12: n8n client and reflection loop exist; no live n8n behind them)
+
 **Constitution Reference**: `.specify/memory/constitution.md` — Article I (Determinism & Verification), Article III (Decision Provenance)
 
 ---

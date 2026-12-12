@@ -1,3 +1,8 @@
+//! Obsidian vault parser: frontmatter, tags and wiki links from Markdown notes.
+//!
+//! Python twin: the pure-Python parser in `alos/memory/obsidian_vault.py`, which also
+//! calls this module when the wheel is installed.
+
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use rayon::prelude::*;
@@ -13,24 +18,36 @@ static INLINE_TAG_RE: LazyLock<Regex> =
 static WIKILINK_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\[\[(.*?)\]\]").expect("valid wikilink regex"));
 
+/// One parsed note, as Python sees it.
 #[pyclass(from_py_object)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PyObsidianNote {
+    /// File name without folders.
     #[pyo3(get)]
     pub file_name: String,
+    /// Full path the note was read from.
     #[pyo3(get)]
     pub file_path: String,
+    /// Body text with any frontmatter block removed. Outer whitespace is trimmed only
+    /// when a frontmatter block is found.
     #[pyo3(get)]
     pub content: String,
+    /// Frontmatter `tags` first (duplicates kept), then inline `#tags` from the body that
+    /// are not already present.
     #[pyo3(get)]
     pub tags: Vec<String>,
+    /// Targets of `[[links]]` with any `|alias` and `#heading` removed, first seen first.
+    /// Links inside the frontmatter count too.
     #[pyo3(get)]
     pub wiki_links: Vec<String>,
+    /// Raw YAML between the `---` fences; empty when the note has none.
     pub frontmatter_yaml: String,
 }
 
 #[pymethods]
 impl PyObsidianNote {
+    /// Frontmatter as a dict. Strings, booleans and numbers keep their type; lists,
+    /// mappings and nulls come back as YAML text. Invalid YAML gives an empty dict.
     #[getter]
     fn frontmatter<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         let dict = PyDict::new(py);
@@ -67,6 +84,7 @@ fn yaml_text(value: &serde_yaml::Value) -> String {
         .unwrap_or_default()
 }
 
+/// Parses one note or a whole vault folder.
 #[pyclass]
 pub struct FastVaultParser {
     vault_dir: String,
@@ -74,16 +92,22 @@ pub struct FastVaultParser {
 
 #[pymethods]
 impl FastVaultParser {
+    /// Creates a parser rooted at `vault_dir`. The folder is not read until [`Self::parse_all`].
     #[new]
     pub fn new(vault_dir: String) -> Self {
         FastVaultParser { vault_dir }
     }
 
+    /// Parses one note. Raises `ValueError` when the file cannot be read as UTF-8.
     pub fn parse_file(&self, file_path: String) -> PyResult<PyObsidianNote> {
         parse_single_file(Path::new(&file_path))
             .ok_or_else(|| PyErr::new::<pyo3::exceptions::PyValueError, _>("Failed to parse note"))
     }
 
+    /// Parses every `.md` file under the vault folder, in parallel.
+    ///
+    /// Order is unspecified. Unreadable files are skipped silently. A missing folder
+    /// returns an empty list.
     pub fn parse_all(&self) -> PyResult<Vec<PyObsidianNote>> {
         let path = Path::new(&self.vault_dir);
         if !path.exists() {
@@ -106,6 +130,7 @@ impl FastVaultParser {
     }
 }
 
+/// Parses note text that is already in memory. Used by [`FastVaultParser`] and by tests.
 pub fn parse_markdown_text(raw_text: &str, file_name: &str, file_path: &str) -> PyObsidianNote {
     let (frontmatter_yaml, body_text, mut tags) = extract_frontmatter(raw_text);
 
@@ -148,6 +173,9 @@ fn parse_single_file(path: &Path) -> Option<PyObsidianNote> {
     Some(parse_markdown_text(&raw_text, &file_name, &file_path))
 }
 
+/// Splits a leading `---` YAML block from the body and reads its `tags` key.
+///
+/// The closing `---` must end its line. Without a valid block the whole text is the body.
 fn extract_frontmatter(raw_text: &str) -> (String, String, Vec<String>) {
     let normalized = raw_text.replace("\r\n", "\n");
     let mut tags = Vec::new();

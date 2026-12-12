@@ -6,6 +6,8 @@
 
 **Status**: Active
 
+**Implementation**: Built (2026-12-12: backlog stage and burn executor drive the live queue)
+
 **Architecture Decisions**: [ADR-0025](../../docs/adr/0025-adopt-multi-repo-backlog-harvester-active-use-hold-latch-and-artifact-burn-executor.md), [ADR-0015](../../docs/adr/0015-adopt-preemptible-host-governor-and-sticky-model-epoch-queue.md)
 
 ## User Scenarios & Testing *(mandatory)*

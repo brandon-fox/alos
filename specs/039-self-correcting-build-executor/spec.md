@@ -6,6 +6,8 @@
 
 **Status**: Approved
 
+**Implementation**: Partial (2026-12-12: attempt loop, triage and leak scan on main behind ALOS_BUILD_UNSANDBOXED=1; publish, post-merge watch and sandboxed baseline not on main)
+
 **Input**: User description: "An autonomous local-first build loop: ideas come from me, plus the existing specs that need building and refinement. Spec approval and merge approval are not hard gates; the goal is self-correction, with the test frame and First-ADE as the baseline for correctness. Update the manual blockers to allow for automation. The target state is tighter integration with n8n, LangGraph and CrewAI, but get the thing running as is for now."
 
 **Builds on**: [029](../029-local-swarm-dispatcher/spec.md) (closes Task 13 merge cap and Task 14 First-ADE gate; uses Task 17's headless cloud lane), [030](../030-swarm-test-sandbox/spec.md) (container sandbox, mutants), [032](../032-preemptible-compute-governor/spec.md) (queue, governor, states), [037](../037-backlog-staging-and-burn/spec.md) (backlog harvester, hold latch, burn executor), [038](../038-enterprise-cicd-pipeline/spec.md) (`ci-merge-gate`). Constrained by issue #180 (stacked PRs and unsigned bot commits).

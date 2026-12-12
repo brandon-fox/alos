@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from alos.adapters.outbound._http import parse_http_base_url, post_json
+from alos.domain.models.chat import ChatReply
 
 _M = dict[str, Any]
 _U = "http://127.0.0.1:11434"
@@ -46,14 +47,17 @@ class OllamaLLMAdapter:
         *,
         model: str | None = None,
         schema: _M | None = None,
-    ) -> _M:
+    ) -> ChatReply:
         """Invoke /api/chat (non-streaming), constrained to ``schema`` when given, or mock."""
         m = (model or self.model).removeprefix("ollama/")
         if self.mock_mode:
             txt = messages[-1].get("content", "") if messages else ""
-            msg = {"role": "assistant", "content": f"[mock:{m}] {txt}"}
-            return {"model": m, "message": msg, "done": True}
+            return ChatReply(content=f"[mock:{m}] {txt}", model=m)
         body: _M = {"model": m, "messages": messages, "stream": False}
         if schema is not None:
             body["format"], body["options"] = schema, {"temperature": 0}
-        return self._call("/api/chat", body)
+        data = self._call("/api/chat", body)
+        msg = data.get("message") if isinstance(data, dict) else None
+        if not isinstance(msg, dict) or not isinstance(msg.get("content"), str):
+            raise RuntimeError("Ollama /api/chat reply has no message.content")
+        return ChatReply(content=msg["content"], model=str(data.get("model") or m))

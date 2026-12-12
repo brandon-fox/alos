@@ -1,9 +1,17 @@
+//! Append-only JSONL writer for the audit and decision logs.
+//!
+//! Python twin: `FallbackAuditJournalWriter` in `alos/native/fallback.py`.
+
 use pyo3::prelude::*;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::Path;
 use std::sync::Mutex;
 
+/// Appends one JSON record per line to a file, serialised by a per-instance lock.
+///
+/// The lock orders calls on this writer only. Separate writer instances and processes do
+/// not share it, so whole-record writes across them are not guaranteed.
 #[pyclass]
 pub struct FastAuditJournalWriter {
     file_path: String,
@@ -11,6 +19,10 @@ pub struct FastAuditJournalWriter {
 }
 
 impl FastAuditJournalWriter {
+    /// Appends `record_json` plus a newline, creating the file if needed.
+    ///
+    /// The caller must pass one line of JSON; this does not validate or escape it.
+    /// Returns `Ok(true)` once the bytes are written.
     pub fn append_raw(&self, record_json: &str) -> std::io::Result<bool> {
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut file = OpenOptions::new()
@@ -28,6 +40,9 @@ impl FastAuditJournalWriter {
 
 #[pymethods]
 impl FastAuditJournalWriter {
+    /// Creates a writer for `file_path`, making its parent folder if it is missing.
+    ///
+    /// A folder that cannot be made is not an error here; the first append reports it.
     #[new]
     pub fn new(file_path: String) -> Self {
         if let Some(parent) = Path::new(&file_path).parent() {
@@ -41,11 +56,13 @@ impl FastAuditJournalWriter {
         }
     }
 
+    /// Python entry point for [`Self::append_raw`]. Raises `IOError` when the write fails.
     pub fn append_record(&self, record_json: &str) -> PyResult<bool> {
         self.append_raw(record_json)
             .map_err(|e| pyo3::exceptions::PyIOError::new_err(e.to_string()))
     }
 
+    /// Returns the path this writer appends to.
     pub fn get_file_path(&self) -> String {
         self.file_path.clone()
     }

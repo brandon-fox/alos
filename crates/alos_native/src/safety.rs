@@ -1,14 +1,24 @@
+//! Risk classification and rule checks for drafted actions (the evaluator's slow loop).
+//!
+//! Python twin: `FallbackSafetyEvaluator` in `alos/native/fallback.py`. The caller is
+//! `alos/core/evaluator.py`. The rules are hardcoded today; see spec 008 (safety matrix).
+
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use std::collections::HashSet;
 
+/// Result of one rule check, before it is converted to a Python dict.
 #[derive(Debug, PartialEq, Eq)]
 pub struct ValidationOutcome {
+    /// False when a rule was violated.
     pub valid: bool,
+    /// `"VALID"`, or the reason the action was rejected; fed back to the planner.
     pub critique: String,
+    /// The preference or correction lines that were checked, in order.
     pub checked: Vec<String>,
 }
 
+/// Classifies action types by risk and checks drafts against the owner's rules.
 #[pyclass]
 pub struct FastSafetyEvaluator {
     high_actions: HashSet<String>,
@@ -16,6 +26,11 @@ pub struct FastSafetyEvaluator {
 }
 
 impl FastSafetyEvaluator {
+    /// Rejects a calendar event that starts at 17:00 or later when the owner's
+    /// preferences include "No meetings scheduled after 5:00 PM".
+    ///
+    /// Only `google_calendar_create_event` is checked. `start_time` is an ISO 8601
+    /// string; the hour is read from its `THH:` part.
     pub fn validate_calendar_raw(
         &self,
         action_type: &str,
@@ -48,6 +63,9 @@ impl FastSafetyEvaluator {
         }
     }
 
+    /// Rejects a flight query that ignores a recorded correction naming Delta.
+    ///
+    /// Every correction is recorded as checked until the first violation.
     pub fn validate_corrections_raw(
         &self,
         query: &str,
@@ -79,6 +97,7 @@ impl FastSafetyEvaluator {
 
 #[pymethods]
 impl FastSafetyEvaluator {
+    /// Creates an evaluator with the built-in HIGH and MEDIUM action lists.
     #[new]
     pub fn new() -> Self {
         let high_actions = HashSet::from([
@@ -98,6 +117,10 @@ impl FastSafetyEvaluator {
         }
     }
 
+    /// Returns `"LOW"`, `"MEDIUM"` or `"HIGH"` for an action type.
+    ///
+    /// Only `web_search` is LOW. Unknown action types are HIGH, so a new tool needs
+    /// human approval until it is classified.
     pub fn classify_risk(&self, action_type: &str) -> String {
         if action_type == "web_search" {
             return "LOW".to_string();
@@ -111,6 +134,9 @@ impl FastSafetyEvaluator {
         "HIGH".to_string()
     }
 
+    /// Python entry point for [`Self::validate_calendar_raw`].
+    ///
+    /// Returns a dict with `valid`, `critique` and `preferences_checked`.
     pub fn validate_calendar_preferences<'py>(
         &self,
         py: Python<'py>,
@@ -126,6 +152,9 @@ impl FastSafetyEvaluator {
         Ok(result)
     }
 
+    /// Python entry point for [`Self::validate_corrections_raw`].
+    ///
+    /// Returns a dict with `valid`, `critique` and `corrections_checked`.
     pub fn validate_corrections<'py>(
         &self,
         py: Python<'py>,
