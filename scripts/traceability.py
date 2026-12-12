@@ -13,6 +13,26 @@ from pathlib import Path
 SPEC_DIR_RE = re.compile(r"^(\d{3})-(.+)$")
 SPEC_DECL_RE = re.compile(r"^\s*#\s*spec:\s*(\d{3})\b")
 FR_ID_RE = re.compile(r"\bFR-\d{3}\b")
+TASK_RE = re.compile(r"^\s*- \[([ xX])\]", re.MULTILINE)
+IMPL_RE = re.compile(
+    r"^\*\*Implementation\*\*:\s*(built|partial|scaffold)\b", re.IGNORECASE | re.MULTILINE
+)
+
+
+def _task_progress(tasks_md: Path) -> str:
+    """Return ``done/total`` checkboxes in tasks.md, or ``none`` when it has no checkboxes."""
+    if not tasks_md.is_file():
+        return "none"
+    marks = TASK_RE.findall(tasks_md.read_text(encoding="utf-8", errors="replace"))
+    if not marks:
+        return "none"
+    return f"{sum(m in 'xX' for m in marks)}/{len(marks)}"
+
+
+def _implementation(spec_text: str) -> str:
+    """Return the spec's ``**Implementation**:`` value (built, partial, scaffold) or ``unset``."""
+    match = IMPL_RE.search(spec_text)
+    return match.group(1).lower() if match else "unset"
 
 
 def _collect_feature_files(repo: Path, features_dir: str) -> list[Path]:
@@ -65,6 +85,11 @@ def _best_adr(words: list[str], adrs: list[Path]) -> Path | None:
     return None
 
 
+def _impl_summary(counts: dict[str, int]) -> str:
+    order = ("built", "partial", "scaffold", "unset")
+    return ", ".join(f"{counts.get(k, 0)} {k}" for k in order)
+
+
 def generate_traceability(
     repo: Path, features_dir: str = "tests/features"
 ) -> tuple[str, dict[str, int]]:
@@ -80,6 +105,7 @@ def generate_traceability(
     rows: list[str] = []
     gaps = 0
     total_frs = 0
+    impl_counts: dict[str, int] = {}
 
     for spec_dir in spec_dirs:
         num = spec_dir.name[:3]
@@ -87,9 +113,11 @@ def generate_traceability(
         spec_md = spec_dir / "spec.md"
         has_spec = spec_md.is_file()
         has_plan = (spec_dir / "plan.md").is_file()
-        has_tasks = (spec_dir / "tasks.md").is_file()
-        if has_spec:
-            total_frs += len(set(FR_ID_RE.findall(spec_md.read_text(encoding="utf-8"))))
+        spec_text = spec_md.read_text(encoding="utf-8") if has_spec else ""
+        total_frs += len(set(FR_ID_RE.findall(spec_text)))
+        impl = _implementation(spec_text)
+        impl_counts[impl] = impl_counts.get(impl, 0) + 1
+        progress = _task_progress(spec_dir / "tasks.md")
 
         words = [w.lower() for w in slug.split("-") if len(w) > 3]
         feat = declared.get(num) or _best_slug_feature(words, features)
@@ -105,10 +133,9 @@ def generate_traceability(
         adr_cell = f"[{adr.stem[:40]}](adr/{adr.name})" if adr is not None else "none"
         s_mark = "yes" if has_spec else "no"
         p_mark = "yes" if has_plan else "no"
-        t_mark = "yes" if has_tasks else "no"
         rows.append(
-            f"| [{spec_dir.name}](../specs/{spec_dir.name}/) | "
-            f"{s_mark} | {p_mark} | {t_mark} | {feat_cell} | {adr_cell} |"
+            f"| [{spec_dir.name}](../specs/{spec_dir.name}/) | {impl} | "
+            f"{s_mark} | {p_mark} | {progress} | {feat_cell} | {adr_cell} |"
         )
 
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -123,8 +150,13 @@ def generate_traceability(
         "to that spec outright. Otherwise matching is by shared slug words (two words, or one "
         "word of seven or more letters); a row marked `none` may have coverage under a "
         "different name. The honest reading is the gap count, not the match count.\n\n"
-        "| Spec | spec.md | plan.md | tasks.md | Acceptance feature | ADR |\n"
-        "| --- | --- | --- | --- | --- | --- |\n"
+        "**Implementation** is read from a `**Implementation**: built | partial | scaffold` "
+        "line in each spec.md: built runs for real, partial runs with parts missing, scaffold "
+        "has code and tests but nothing real behind it. `unset` means nobody has checked. "
+        "**Tasks** counts checked boxes in tasks.md; a spec can tick every task and still be "
+        f"a scaffold, so read the two together. Today: {_impl_summary(impl_counts)}.\n\n"
+        "| Spec | Implementation | spec.md | plan.md | Tasks | Acceptance feature | ADR |\n"
+        "| --- | --- | --- | --- | --- | --- | --- |\n"
     )
     stats = {
         "specs": len(spec_dirs),
@@ -132,6 +164,7 @@ def generate_traceability(
         "adrs": len(adrs),
         "gaps": gaps,
         "frs": total_frs,
+        **{f"impl_{k}": v for k, v in impl_counts.items()},
     }
     return header + "\n".join(rows) + "\n", stats
 
