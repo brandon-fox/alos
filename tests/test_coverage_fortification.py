@@ -8,53 +8,6 @@ from __future__ import annotations
 import pytest
 
 from alos.core.config import ALOSConfig
-from alos.logs.telemetry import TelemetryTracer, global_tracer
-
-
-def test_telemetry_tracer_span_lifecycle() -> None:
-    """Test telemetry span creation, context manager, metrics, and reset."""
-    tracer = TelemetryTracer()
-    assert len(tracer.get_spans()) == 0
-
-    with tracer.span("test_operation", tags={"component": "core"}) as span:
-        assert span.name == "test_operation"
-        assert span.status == "RUNNING"
-        assert span.tags["component"] == "core"
-
-    spans = tracer.get_spans()
-    assert len(spans) == 1
-    assert spans[0].status == "SUCCESS"
-    assert spans[0].duration_ms is not None
-    assert spans[0].duration_ms >= 0
-
-    metric = tracer.record_metric("test_latency", 1.25, unit="ms")
-    assert metric.value == 1.25
-    assert len(tracer.get_metrics()) == 1
-
-    tracer.clear()
-    assert len(tracer.get_spans()) == 0
-    assert len(tracer.get_metrics()) == 0
-
-
-def test_telemetry_tracer_handles_exceptions() -> None:
-    """Test that tracer captures exception message in span status."""
-    tracer = TelemetryTracer()
-
-    with pytest.raises(ValueError, match="Span failure test"), tracer.span("failing_span"):
-        raise ValueError("Span failure test")
-
-    spans = tracer.get_spans()
-    assert len(spans) == 1
-    assert spans[0].status == "ERROR"
-    assert spans[0].error == "Span failure test"
-
-
-def test_global_tracer_instance() -> None:
-    """Verify global tracer singleton instance is active."""
-    with global_tracer.span("global_test_span"):
-        pass
-    assert len(global_tracer.get_spans()) > 0
-    global_tracer.clear()
 
 
 def test_alos_config_to_dict() -> None:

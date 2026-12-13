@@ -1,6 +1,6 @@
 # Traceability
 
-> Generated 2026-12-13 by `scripts/traceability.py` from `specs/`, `tests/features/` and `docs/adr/`. Regenerate rather than edit. A feature with no acceptance file is a gap, listed as `none`; 30 of 43 specs have no matched feature file today.
+> Generated 2026-12-13 by `scripts/traceability.py` from `specs/`, `tests/features/` and `docs/adr/`. Regenerate rather than edit. A feature with no acceptance file is a gap, listed as `none`; 32 of 43 specs have no matched feature file today.
 
 A feature file that opens with a comment of the form `# spec: NNN-slug` is matched to that spec outright. Otherwise matching is by shared slug words (two words, or one word of seven or more letters); a row marked `none` may have coverage under a different name. The honest reading is the gap count, not the match count.
 
@@ -27,7 +27,7 @@ A feature file that opens with a comment of the form `# spec: NNN-slug` is match
 | [017-vector-store-and-rag-pipeline](../specs/017-vector-store-and-rag-pipeline/) | unset | yes | yes | 4/4 | none | [0003-adopt-local-obsidian-vault-and-vect](adr/0003-adopt-local-obsidian-vault-and-vector-store-for-memory-rag.md) |
 | [018-agent-orchestration-and-state-graphs](../specs/018-agent-orchestration-and-state-graphs/) | unset | yes | yes | 4/4 | none | none |
 | [019-mcp-gateways-and-protocols](../specs/019-mcp-gateways-and-protocols/) | unset | yes | yes | 4/4 | none | none |
-| [020-observability-metrics-and-tracing](../specs/020-observability-metrics-and-tracing/) | unset | yes | yes | 4/4 | [observability_and_tracing.feature](../tests/features/observability_and_tracing.feature) | [0014-adopt-local-first-runtime-observabi](adr/0014-adopt-local-first-runtime-observability-metrics-tracing-and-monitoring.md) |
+| [020-observability-metrics-and-tracing](../specs/020-observability-metrics-and-tracing/) | unset | yes | yes | 4/4 | none | [0014-adopt-local-first-runtime-observabi](adr/0014-adopt-local-first-runtime-observability-metrics-tracing-and-monitoring.md) |
 | [021-testing-bdd-and-qa-automation](../specs/021-testing-bdd-and-qa-automation/) | unset | yes | yes | 4/4 | none | none |
 | [022-quality-gates-linting-and-security](../specs/022-quality-gates-linting-and-security/) | unset | yes | yes | 4/4 | none | none |
 | [023-build-tooling-and-monorepo-workflow](../specs/023-build-tooling-and-monorepo-workflow/) | unset | yes | yes | 4/4 | none | none |
@@ -38,7 +38,7 @@ A feature file that opens with a comment of the form `# spec: NNN-slug` is match
 | [028-enforce-fixed-action-hashes](../specs/028-enforce-fixed-action-hashes/) | unset | yes | yes | 5/5 | [enforce_fixed_action_hashes.feature](../tests/features/enforce_fixed_action_hashes.feature) | none |
 | [029-local-swarm-dispatcher](../specs/029-local-swarm-dispatcher/) | partial | yes | yes | 11/21 | none | none |
 | [030-swarm-test-sandbox](../specs/030-swarm-test-sandbox/) | unset | yes | yes | 5/8 | none | none |
-| [031-runtime-observability-monitoring](../specs/031-runtime-observability-monitoring/) | unset | yes | yes | 6/6 | [observability_and_tracing.feature](../tests/features/observability_and_tracing.feature) | [0014-adopt-local-first-runtime-observabi](adr/0014-adopt-local-first-runtime-observability-metrics-tracing-and-monitoring.md) |
+| [031-runtime-observability-monitoring](../specs/031-runtime-observability-monitoring/) | unset | yes | yes | 6/6 | [portable_runtime.feature](../features/portable_runtime.feature) | [0014-adopt-local-first-runtime-observabi](adr/0014-adopt-local-first-runtime-observability-metrics-tracing-and-monitoring.md) |
 | [032-preemptible-compute-governor](../specs/032-preemptible-compute-governor/) | built | yes | yes | 8/8 | [preemptible_compute_governor.feature](../tests/features/preemptible_compute_governor.feature) | [0015-adopt-preemptible-host-governor-and](adr/0015-adopt-preemptible-host-governor-and-sticky-model-epoch-queue.md) |
 | [033-automatic-signed-pr-rebase](../specs/033-automatic-signed-pr-rebase/) | unset | yes | yes | 5/5 | [automatic_signed_pr_rebase.feature](../tests/features/automatic_signed_pr_rebase.feature) | [0017-adopt-signed-ci-pr-rebase-and-unive](adr/0017-adopt-signed-ci-pr-rebase-and-universal-auto-merge.md) |
 | [034-portable-production-runtime](../specs/034-portable-production-runtime/) | unset | yes | yes | 7/7 | [portable_runtime.feature](../features/portable_runtime.feature) | [0018-adopt-dual-mode-portable-wheel-and-](adr/0018-adopt-dual-mode-portable-wheel-and-hardened-container-production-runtime.md) |
@@ -49,5 +49,5 @@ A feature file that opens with a comment of the form `# spec: NNN-slug` is match
 | [039-self-correcting-build-executor](../specs/039-self-correcting-build-executor/) | partial | yes | yes | 10/30 | none | none |
 | [040-local-model-brain](../specs/040-local-model-brain/) | partial | yes | yes | 5/7 | none | [0016-evaluate-local-model-gateway-routin](adr/0016-evaluate-local-model-gateway-routing-shim-vs-litellm-proxy.md) |
 | [041-prompt-eval-replay](../specs/041-prompt-eval-replay/) | unset | yes | yes | 1/9 | none | none |
-| [042-model-call-tracing](../specs/042-model-call-tracing/) | unset | yes | yes | 3/10 | [observability_and_tracing.feature](../tests/features/observability_and_tracing.feature) | none |
+| [042-model-call-tracing](../specs/042-model-call-tracing/) | unset | yes | yes | 3/10 | none | none |
 | [043-trim-to-core](../specs/043-trim-to-core/) | unset | yes | yes | 2/10 | none | none |
