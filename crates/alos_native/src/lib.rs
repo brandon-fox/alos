@@ -8,8 +8,6 @@
 //!
 //! | Module | Python class | Used by |
 //! | --- | --- | --- |
-//! | [`vault`] | `FastVaultParser`, `PyObsidianNote` | `alos/memory/obsidian_vault.py` |
-//! | [`graph`] | `FastGraphEngine` | `alos/memory/obsidian_graph.py` |
 //! | [`safety`] | `FastSafetyEvaluator` | `alos/core/evaluator.py` |
 //! | [`journal`] | `FastAuditJournalWriter` | audit and decision JSONL logs |
 //!
@@ -21,23 +19,16 @@
 
 #![warn(missing_docs)]
 
-pub mod graph;
 pub mod journal;
 pub mod safety;
-pub mod vault;
 
-use graph::FastGraphEngine;
 use journal::FastAuditJournalWriter;
 use pyo3::prelude::*;
 use safety::FastSafetyEvaluator;
-use vault::{FastVaultParser, PyObsidianNote};
 
 /// Registers every class with the `alos_native` Python module.
 #[pymodule]
 fn alos_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    m.add_class::<FastVaultParser>()?;
-    m.add_class::<PyObsidianNote>()?;
-    m.add_class::<FastGraphEngine>()?;
     m.add_class::<FastSafetyEvaluator>()?;
     m.add_class::<FastAuditJournalWriter>()?;
     Ok(())
