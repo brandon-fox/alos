@@ -1,6 +1,6 @@
 # Traceability
 
-> Generated 2026-12-13 by `scripts/traceability.py` from `specs/`, `tests/features/` and `docs/adr/`. Regenerate rather than edit. A feature with no acceptance file is a gap, listed as `none`; 28 of 43 specs have no matched feature file today.
+> Generated 2026-12-13 by `scripts/traceability.py` from `specs/`, `tests/features/` and `docs/adr/`. Regenerate rather than edit. A feature with no acceptance file is a gap, listed as `none`; 29 of 43 specs have no matched feature file today.
 
 A feature file that opens with a comment of the form `# spec: NNN-slug` is matched to that spec outright. Otherwise matching is by shared slug words (two words, or one word of seven or more letters); a row marked `none` may have coverage under a different name. The honest reading is the gap count, not the match count.
 
@@ -19,7 +19,7 @@ A feature file that opens with a comment of the form `# spec: NNN-slug` is match
 | [009-mcp-integrations](../specs/009-mcp-integrations/) | scaffold | yes | yes | 9/9 | none | none |
 | [010-audit-and-decision-log](../specs/010-audit-and-decision-log/) | unset | yes | yes | 13/13 | [05_audit_logging.feature](../tests/features/05_audit_logging.feature) | none |
 | [011-rag-and-knowledge-base](../specs/011-rag-and-knowledge-base/) | unset | yes | yes | 5/5 | none | none |
-| [012-postgres-orm-migrations](../specs/012-postgres-orm-migrations/) | unset | yes | yes | 6/6 | [07_postgres_orm_migrations.feature](../tests/features/07_postgres_orm_migrations.feature) | [0007-adopt-sqlalchemy-orm-and-alembic-fo](adr/0007-adopt-sqlalchemy-orm-and-alembic-for-postgresql-data-models-and-migrations.md) |
+| [012-postgres-orm-migrations](../specs/012-postgres-orm-migrations/) | unset | yes | yes | 6/6 | none | [0007-adopt-sqlalchemy-orm-and-alembic-fo](adr/0007-adopt-sqlalchemy-orm-and-alembic-for-postgresql-data-models-and-migrations.md) |
 | [013-obsidian-vault-brain-integration](../specs/013-obsidian-vault-brain-integration/) | unset | yes | yes | 8/8 | [cli_and_live_integration.feature](../features/cli_and_live_integration.feature) | [0003-adopt-local-obsidian-vault-and-vect](adr/0003-adopt-local-obsidian-vault-and-vector-store-for-memory-rag.md) |
 | [014-langgraph-n8n-self-reflection](../specs/014-langgraph-n8n-self-reflection/) | scaffold | yes | yes | 7/7 | none | [0010-adopt-langgraph-for-autonomous-self](adr/0010-adopt-langgraph-for-autonomous-self-reflection-loops-over-n8n-workflows.md) |
 | [015-core-frameworks-and-runtime](../specs/015-core-frameworks-and-runtime/) | unset | yes | yes | 4/4 | [portable_runtime.feature](../features/portable_runtime.feature) | none |

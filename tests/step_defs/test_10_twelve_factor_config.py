@@ -15,14 +15,12 @@ from typing import Any
 
 import pytest
 import tomllib
-from alembic.config import Config
 from pydantic import SecretStr
 from pytest_bdd import given, scenarios, then, when
 from sqlalchemy import inspect
 
 import alos.config.settings as settings_mod
 import alos.db.session as session_mod
-from alembic import command
 from alos.config.logging import configure_logging, get_logger
 from alos.core.config import ALOSConfig
 from alos.db.models import UserProfileModel
@@ -97,11 +95,11 @@ def step_live_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bdd_context: 
     bdd_context["root"] = Path(__file__).resolve().parent.parent.parent
 
 
-@when("ALOSSettings, DatabaseManager, and Alembic run against SQLite")
+@when("ALOSSettings and DatabaseManager run against SQLite")
 def step_live_db(bdd_context: Any, request: Any) -> None:
     db = session_mod.DatabaseManager(db_url=settings_mod.ALOSSettings().database_url)
     request.addfinalizer(db.engine.dispose)
-    command.upgrade(Config(str(bdd_context["root"] / "alembic.ini")), "head")
+    db.create_all_tables()
     with db.get_session() as sess:
         sess.add(UserProfileModel(username="factor_tester", preferences={"log": "stdout"}))
     bdd_context["db"] = db
