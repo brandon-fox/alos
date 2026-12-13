@@ -9,7 +9,6 @@
 //! | Module | Python class | Used by |
 //! | --- | --- | --- |
 //! | [`vault`] | `FastVaultParser`, `PyObsidianNote` | `alos/memory/obsidian_vault.py` |
-//! | [`bm25`] | `FastBM25Indexer` | `alos/memory/spec_rag.py` |
 //! | [`graph`] | `FastGraphEngine` | `alos/memory/obsidian_graph.py` |
 //! | [`safety`] | `FastSafetyEvaluator` | `alos/core/evaluator.py` |
 //! | [`journal`] | `FastAuditJournalWriter` | audit and decision JSONL logs |
@@ -22,13 +21,11 @@
 
 #![warn(missing_docs)]
 
-pub mod bm25;
 pub mod graph;
 pub mod journal;
 pub mod safety;
 pub mod vault;
 
-use bm25::FastBM25Indexer;
 use graph::FastGraphEngine;
 use journal::FastAuditJournalWriter;
 use pyo3::prelude::*;
@@ -40,7 +37,6 @@ use vault::{FastVaultParser, PyObsidianNote};
 fn alos_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<FastVaultParser>()?;
     m.add_class::<PyObsidianNote>()?;
-    m.add_class::<FastBM25Indexer>()?;
     m.add_class::<FastGraphEngine>()?;
     m.add_class::<FastSafetyEvaluator>()?;
     m.add_class::<FastAuditJournalWriter>()?;
