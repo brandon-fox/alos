@@ -39,8 +39,6 @@ RUN groupadd --gid 10001 alos \
     && chown -R 10001:10001 /app /data
 
 COPY --from=builder /opt/venv /opt/venv
-COPY --chown=10001:10001 alembic.ini ./
-COPY --chown=10001:10001 alembic/ alembic/
 COPY --chown=10001:10001 .specify/ .specify/
 
 USER 10001:10001
