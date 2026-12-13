@@ -176,11 +176,6 @@ def test_daemon_stop_event_lock_contention_and_unified_cli(
     assert l_exc.value.code == 0
     _ = capsys.readouterr()
 
-    # Shorthand direct query delegates to dual-loop reasoning graph
-    alos_cli_main(["Plan focus time tomorrow", "--vault", str(paths.vault_dir)])
-    out = capsys.readouterr().out
-    assert "final_status" in out or "query" in out
-
 
 def test_commit_aware_candidate_selection_steps_down_under_tight_commit(
     monkeypatch: pytest.MonkeyPatch,
