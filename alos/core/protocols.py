@@ -12,15 +12,6 @@ TelemetryProtocol = TelemetryPort
 
 
 @runtime_checkable
-class MemoryStoreProtocol(Protocol):
-    """Protocol for vector and spec-aware memory stores (SOLID: ISP)."""
-
-    def search(self, query: str, top_k: int = 5) -> list[dict[str, Any]]:
-        """Search memory store for relevant records matching query."""
-        ...
-
-
-@runtime_checkable
 class AuditLoggerProtocol(Protocol):
     """Protocol for append-only system audit logging (SOLID: ISP & DIP)."""
 

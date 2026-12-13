@@ -1,8 +1,7 @@
 """Expanded domain & edge-case coverage across ALOS packages (Spec 035, FR-010).
 
-Covers CLI lifecycle/archive/vault resolution, pure-Python Obsidian vault & NetworkX graph
-fallbacks, SpecRAG BM25Okapi fallback, LocalVectorStore edge cases, native bridge dispatch,
-DB rollback/drop, and ModelSpinner / dispatcher helpers to raise branch+line coverage > 90%.
+Covers CLI lifecycle/archive, native bridge dispatch, DB rollback/drop, and ModelSpinner /
+dispatcher helpers to raise branch+line coverage > 90%.
 """
 
 from __future__ import annotations
@@ -16,8 +15,6 @@ import pytest
 from alos.cli import main as alos_cli_main
 from alos.db.session import DatabaseManager
 from alos.integrations.speckit.lifecycle import LifecycleState, SpecKitLifecycleManager
-from alos.memory.spec_rag import SpecRAGIndexer
-from alos.memory.vector_store import LocalVectorStore
 from alos.native import bridge
 from alos.runtime import _probe_database, _probe_home_writable
 from alos.swarm import dispatcher
@@ -89,53 +86,6 @@ def test_cli_speckit_lifecycle_archive_and_vault_resolution(
         assert exc.value.code == 0
 
     _ = capsys.readouterr()
-
-
-def test_spec_rag_bm25okapi_fallback_and_vector_store_edges(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """FR-010: Exercise SpecRAGIndexer source types + BM25Okapi fallback & LocalVectorStore."""
-    from alos.memory import spec_rag
-
-    root = tmp_path / "rag_root"
-    (root / "references").mkdir(parents=True)
-    (root / "specs").mkdir(parents=True)
-    (root / "references" / "ref.md").write_text(
-        "# Reference Architecture\nQuantum scheduler hysteresis details.\n", encoding="utf-8"
-    )
-    (root / "specs" / "s1.md").write_text("# Spec One\nGeneral notes.\n", encoding="utf-8")
-
-    # Force get_bm25_indexer to raise so BM25Okapi fallback executes
-    def _broken_bm25() -> object:
-        raise RuntimeError("force BM25Okapi fallback")
-
-    monkeypatch.setattr(spec_rag, "get_bm25_indexer", _broken_bm25)
-    # Add 3 reference docs so BM25Okapi IDF for "quantum" (1/3 docs) is strictly positive (>0)
-    (root / "references" / "other1.md").write_text(
-        "# Other Topic One\nUnrelated baseline content.\n", encoding="utf-8"
-    )
-    (root / "references" / "other2.md").write_text(
-        "# Other Topic Two\nSecond unrelated baseline document.\n", encoding="utf-8"
-    )
-    indexer = SpecRAGIndexer(str(root))
-    assert indexer._determine_source_type("other/doc.md") == "general"
-    assert indexer.search("quantum", top_k=3, source_filter="reference")[0]["source_type"] == (
-        "reference"
-    )
-    assert indexer.search("", top_k=2)[0]["score"] == 0.0
-    assert indexer.search("quantum", top_k=2, source_filter="nonexistent") == []
-
-    # LocalVectorStore edge cases
-    assert LocalVectorStore(str(tmp_path / "no_dir")).search("q") == []
-    empty_v = tmp_path / "empty_v"
-    empty_v.mkdir()
-    assert LocalVectorStore(str(empty_v)).search("q") == []
-    (empty_v / "note.md").write_text("delta airline booking rule", encoding="utf-8")
-    (empty_v / "other1.md").write_text("unrelated schedule item", encoding="utf-8")
-    (empty_v / "other2.md").write_text("unrelated groceries list", encoding="utf-8")
-    vs = LocalVectorStore(str(empty_v))
-    assert vs.search("", top_k=1)[0]["score"] == 0.0
-    assert vs.search("delta", top_k=1)[0]["score"] > 0.0
 
 
 def test_native_bridge_mocked_dispatch_and_db_lifecycle(
