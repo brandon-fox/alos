@@ -7,7 +7,7 @@ ALOS is two systems in one repository, and only one of them runs on its own:
 
 | System | What it does | State | Entry point |
 | --- | --- | --- | --- |
-| **Swarm runtime** | Pulls jobs from a SQLite queue while the PC is idle and runs them on local Ollama models: prompts, structured deliverables, and self-correcting code builds. | Runs. A daemon on the workstation has completed 900+ jobs. | `alos-governor daemon` (`alos/swarm/queue.py`) |
+| **Swarm runtime** | Pulls jobs from a SQLite queue while the PC is idle and runs them on local Ollama models: prompts and structured deliverables. | Runs. A daemon on the workstation has completed 900+ jobs. | `alos-governor daemon` (`alos/swarm/queue.py`) |
 | **Swarm dispatcher + feeders** | Runs a folder of independent jobs in model phases; feeders write those folders from the vault. | Runs by hand. No scheduler chains feeder, dispatcher and collect. | `alos-dispatcher <run>` (`alos/swarm/dispatcher.py`), `python -m alos.swarm.feeders` |
 | **Brain (dual loop)** | Takes a question, assembles vault context, drafts an action, evaluates its risk, executes it through MCP. | Runs; MCP and n8n tool calls are mocks. Audit and decision logs go to JSONL, or to Postgres through working SQLAlchemy adapters when `use_postgres_logs` is set. | `alos ask "<query>"` (`alos/cli.py`) |
 
@@ -19,7 +19,7 @@ what the code does.
 1. [C4 views](c4.md): who uses ALOS, which processes and stores exist, and the parts of the
    swarm runtime.
 2. [Flows](flows.md): one diagram per loop: daemon tick, governor states, backlog staging,
-   burn executor, build executor, dispatcher, brain feeder, planner.
+   burn executor, dispatcher, brain feeder, planner.
 
 ## Findings while mapping
 

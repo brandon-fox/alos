@@ -28,7 +28,12 @@ from alos.swarm.governor import (
     ModelSpinner,
     ModelTierSpec,
 )
-from alos.swarm.queue import ComputeRuntimeLoop, PreemptedExecutionError, StickyEpochQueue
+from alos.swarm.queue import (
+    ComputeRuntimeLoop,
+    LeasedJob,
+    PreemptedExecutionError,
+    StickyEpochQueue,
+)
 from alos.swarm.queue import main as queue_main
 from alos.swarm.sensors import ScriptedSensor
 
@@ -256,3 +261,29 @@ def test_cli_pause_resume_review_and_live_burn_delegation(
     assert queue_main(["--home", str(home), "--mock", "resume"]) == 0
     requeued = review_jobs(db_url=boot["db_url"], job_id="live-deliv", action="requeue")
     assert requeued["target_state"] == "queued"
+
+
+@pytest.mark.parametrize("mock_mode", [True, False])
+def test_build_jobs_fail_now_that_the_executor_is_removed(tmp_path: Path, mock_mode: bool) -> None:
+    """Spec 043 FR-4302: a ``build`` job fails loudly instead of running as a plain prompt."""
+    paths = RuntimePaths.resolve(tmp_path / "home")
+    job = LeasedJob(
+        job_id="b1",
+        repo_slug="o/r",
+        workflow_type="build",
+        model_tier="fast_coder",
+        priority=50,
+        requires_merge=False,
+        allow_cloud_overflow=False,
+        payload={"prompt": "x"},
+        checkpoint_ns=None,
+        state="leased",
+        attempts=0,
+        max_attempts=3,
+    )
+    client = MagicMock(spec=Ollama)
+    with pytest.raises(RuntimeError, match="spec 043"):
+        build_burn_executor(paths=paths, mock_mode=mock_mode)(
+            job, client, MagicMock(is_set=lambda: False)
+        )
+    client.generate.assert_not_called()
