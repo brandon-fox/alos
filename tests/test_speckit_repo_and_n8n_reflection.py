@@ -15,7 +15,6 @@ from alos.application.use_cases.n8n_reflection_loop import N8nSelfReflectionUseC
 from alos.domain.models.speckit import LifecycleState
 from alos.domain.models.workflow import N8nExecutionResponse
 from alos.domain.services.lifecycle_fsm import SpecKitLifecycleFSM
-from alos.engine.langgraph_n8n_loop import N8nSelfReflectionGraph
 
 
 class _AuthThenRetryOrchestrator:
@@ -65,8 +64,8 @@ def test_speckit_filesystem_repository_roundtrip_and_corruption_fallback(tmp_pat
 
 
 @pytest.mark.mocked
-def test_n8n_reflection_use_case_and_langgraph_facade() -> None:
-    """Verify N8nSelfReflectionUseCase refinement strategies, telemetry, and LangGraph facade."""
+def test_n8n_reflection_use_case() -> None:
+    """Verify N8nSelfReflectionUseCase refinement strategies, and telemetry."""
     tracer = InMemoryTelemetryAdapter()
     uc = N8nSelfReflectionUseCase(orchestrator=N8nMockAdapter(), tracer=tracer)
     recovered = uc.run(_state("wf-health-poll-self-correct", {"force_db_fail": True}))
@@ -80,26 +79,10 @@ def test_n8n_reflection_use_case_and_langgraph_facade() -> None:
     assert res["status"] == "success" and custom.calls[1].get("api_key") == "auto_refined_token_99"
     assert custom.calls[2].get("_retry_timestamp") == "refined"
 
-    graph = N8nSelfReflectionGraph(mock_mode=True, tracer=tracer)
-    graph_out = graph.run(
-        {
-            "task_id": "g-1",
-            "workflow_id": "wf-health-poll-self-correct",
-            "payload": {"force_db_fail": True},
-            "execution_output": None,
-            "evaluation_valid": False,
-            "critique": "",
-            "attempt_count": 0,
-            "max_attempts": 3,
-            "status": "",
-            "audit_logs": [],
-        }
-    )
-    assert graph_out["status"] == "success"
     assert (
         tracer.get_counter(
             "alos_n8n_workflow_attempts_total",
             labels={"workflow_id": "wf-health-poll-self-correct", "status": "200"},
         )
-        >= 2
+        >= 1
     )

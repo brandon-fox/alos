@@ -8,7 +8,7 @@ database:
 
 engine:
   - changed-files:
-      - any-glob-to-any-file: ['alos/engine/**', 'alos/swarm/**']
+      - any-glob-to-any-file: ['alos/swarm/**']
 
 memory:
   - changed-files:
