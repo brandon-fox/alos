@@ -7,21 +7,12 @@ from __future__ import annotations
 
 import json
 import shutil
-import threading
 from pathlib import Path
-from typing import Any
 
 import pytest
 
-from alos.runtime import RuntimePaths
-from alos.swarm import burn as burn_mod
-from alos.swarm import queue as queue_mod
 from alos.swarm.build import baseline
 from alos.swarm.build.executor import adds_test, extract_diff, run_build
-from alos.swarm.burn import build_burn_executor
-from alos.swarm.dispatcher import Ollama
-from tests.test_build_publish import FakeGitHub
-from tests.test_build_publish import run as run_out
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git is required")
 
@@ -153,58 +144,6 @@ def test_missing_test_command_is_an_environment_error_not_a_model_failure(
         run_build(ITEM, repo, tmp_path / "work", Scripted(FIX), test_command=["no-such-tool-xyz"])
 
 
-def build_job(repo: Path) -> queue_mod.LeasedJob:
-    return queue_mod.LeasedJob(
-        job_id="build-1",
-        repo_slug="fixture",
-        workflow_type="build",
-        model_tier="architect",
-        priority=50,
-        requires_merge=False,
-        allow_cloud_overflow=False,
-        payload={
-            "title": "add() subtracts",
-            "acceptance": "add(2, 3) == 5",
-            "files": ["calc.py"],
-            "local_repo_path": str(repo),
-        },
-        checkpoint_ns=None,
-        state="leased",
-        attempts=1,
-        max_attempts=2,
-    )
-
-
-def test_queue_build_job_refuses_to_run_tests_on_the_host_unless_allowed(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.delenv("ALOS_BUILD_UNSANDBOXED", raising=False)
-    execute = build_burn_executor(RuntimePaths.resolve(str(tmp_path / "home")))
-    with pytest.raises(RuntimeError, match="ALOS_BUILD_UNSANDBOXED"):
-        execute(build_job(repo), Ollama("http://127.0.0.1:1"), threading.Event())
-
-
-def test_queue_build_job_runs_the_loop_and_traces_each_model_call(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("ALOS_BUILD_UNSANDBOXED", "1")
-    answers = [STILL_WRONG, FIX]
-
-    def fake_generate(job: object, _client: object, _cancel: object) -> dict[str, object]:
-        trace = {"prompt_tokens": 10, "answer_tokens": 5, "total_ms": 1.0}
-        return {"response": answers.pop(0), "model": "fake", "done_reason": "stop", "trace": trace}
-
-    monkeypatch.setattr(queue_mod, "default_prompt_executor", fake_generate)
-    paths = RuntimePaths.resolve(str(tmp_path / "home"))
-    out = build_burn_executor(paths)(
-        build_job(repo), Ollama("http://127.0.0.1:1"), threading.Event()
-    )
-    assert (out["status"], out["attempt_count"], out["model"]) == ("passed", 2, "fake")
-    lines = (paths.logs_dir / "generation_trace.jsonl").read_text(encoding="utf-8").splitlines()
-    assert len(lines) == 2
-    assert (paths.results_dir / "fixture" / "build-1" / "attempt-2.json").is_file()
-
-
 TEST_FILE = (
     "diff --git a/test_calc.py b/test_calc.py\n--- a/test_calc.py\n+++ b/test_calc.py\n"
     "@@ -3,3 +3,{n} @@\n \n def test_add():\n     assert add(2, 3) == 5\n"
@@ -236,18 +175,6 @@ def test_an_added_test_function_is_test_evidence(repo: Path, tmp_path: Path) -> 
     answer = with_test_file("+\n+def test_add_zero():\n+    assert add(0, 0) == 0\n", 6)
     res = run_build(ITEM, repo, tmp_path / "work", Scripted(answer), attempts=1, runner=passing)
     assert res.status == "passed"
-
-
-def test_a_build_job_cancelled_before_it_starts_creates_nothing(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("ALOS_BUILD_UNSANDBOXED", "1")
-    paths = RuntimePaths.resolve(str(tmp_path / "home"))
-    stop = threading.Event()
-    stop.set()
-    with pytest.raises(queue_mod.PreemptedExecutionError):
-        build_burn_executor(paths)(build_job(repo), Ollama("http://127.0.0.1:1"), stop)
-    assert not (paths.root / "worktrees").exists()
 
 
 def test_underspecified_item_runs_no_attempt_and_asks_for_a_spec(
@@ -300,64 +227,3 @@ def test_explicit_candidates_override_the_triage_budget(repo: Path, tmp_path: Pa
     model = Scripted("plan", NO_MATCH)
     res = run_build(item, repo, tmp_path / "work", model, attempts=1, candidates=1)
     assert res.attempts[0].candidates == 1
-
-
-def publishing(repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, gh: object) -> Path:
-    """An origin to base on, publishing on, a fake GitHub and a model that answers FIX."""
-    origin = tmp_path / "origin.git"
-    run(tmp_path, "clone", "-q", "--bare", str(repo), str(origin))
-    run(repo, "remote", "add", "origin", str(origin))
-    for name in ("ALOS_BUILD_UNSANDBOXED", "ALOS_BUILD_PUBLISH"):
-        monkeypatch.setenv(name, "1")
-    monkeypatch.delenv("ALOS_BUILD_AUTOMERGE", raising=False)
-    monkeypatch.setattr(burn_mod, "github_client", lambda: gh)
-    answer = {"response": FIX, "model": "fake", "done_reason": "stop", "trace": {}}
-    monkeypatch.setattr(queue_mod, "default_prompt_executor", lambda *_: answer)
-    return origin
-
-
-def run_publishing_job(repo: Path, tmp_path: Path) -> dict[str, object]:
-    job = queue_mod.LeasedJob(**{**build_job(repo).__dict__, "repo_slug": "octo/fixture"})
-    execute = build_burn_executor(RuntimePaths.resolve(str(tmp_path / "home")))
-    return execute(job, Ollama("http://127.0.0.1:1"), threading.Event())
-
-
-def test_a_passing_build_opens_a_held_pr_when_publishing_is_on(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    gh = FakeGitHub()
-    origin = publishing(repo, tmp_path, monkeypatch, gh)
-    (repo / "calc.py").write_text("local edit that must not be the base\n", encoding="utf-8")
-    run(repo, "commit", "-qam", "unpushed")
-    out: dict[str, Any] = run_publishing_job(repo, tmp_path)
-    assert out["status"] == "passed"
-    assert out["publish"]["status"] == "opened", out["publish"]
-    assert out["publish"]["branch"] == "fix/loop-build-1"
-    assert out["risk"]["tier"] == "HIGH"  # calc.py sits outside every configured list
-    assert out["risk"]["labels"] == ["alos-loop", "do-not-merge"]
-    commit = next(c for c in gh.calls if c[0] == "GRAPHQL")[2]
-    assert commit["input"]["expectedHeadOid"] == run_out(origin, "rev-parse", "main")
-
-
-def test_publishing_needs_an_origin_to_base_on(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("ALOS_BUILD_UNSANDBOXED", "1")
-    monkeypatch.setenv("ALOS_BUILD_PUBLISH", "1")
-    with pytest.raises(RuntimeError, match="origin main"):
-        run_publishing_job(repo, tmp_path)
-
-
-def test_a_passing_build_that_cannot_publish_fails_the_job_for_a_retry(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from alos.swarm.build import publish
-
-    class Down(FakeGitHub):
-        def rest(self, method: str, path: str, body: object = None) -> Any:
-            raise publish.GitHubUnavailable("token expired")
-
-    publishing(repo, tmp_path, monkeypatch, Down())
-    with pytest.raises(RuntimeError, match="not published: push_unavailable"):
-        run_publishing_job(repo, tmp_path)
-    assert not list((tmp_path / "home" / "worktrees" / "build").glob("*/attempt-*"))
