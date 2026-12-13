@@ -1,6 +1,6 @@
 # Traceability
 
-> Generated 2026-12-13 by `scripts/traceability.py` from `specs/`, `tests/features/` and `docs/adr/`. Regenerate rather than edit. A feature with no acceptance file is a gap, listed as `none`; 24 of 43 specs have no matched feature file today.
+> Generated 2026-12-13 by `scripts/traceability.py` from `specs/`, `tests/features/` and `docs/adr/`. Regenerate rather than edit. A feature with no acceptance file is a gap, listed as `none`; 25 of 43 specs have no matched feature file today.
 
 A feature file that opens with a comment of the form `# spec: NNN-slug` is matched to that spec outright. Otherwise matching is by shared slug words (two words, or one word of seven or more letters); a row marked `none` may have coverage under a different name. The honest reading is the gap count, not the match count.
 
@@ -13,7 +13,7 @@ A feature file that opens with a comment of the form `# spec: NNN-slug` is match
 | [003-rust-core-architectural-refactor](../specs/003-rust-core-architectural-refactor/) | unset | yes | yes | 19/19 | none | [0013-adopt-rust-native-core-engine-and-p](adr/0013-adopt-rust-native-core-engine-and-pre-refactor-test-fortification-architecture.md) |
 | [004-rust-native-perf](../specs/004-rust-native-perf/) | unset | yes | yes | 7/7 | none | [0012-use-pyo3-and-maturin-for-rust-nativ](adr/0012-use-pyo3-and-maturin-for-rust-native-performance-extensions.md) |
 | [005-fix-all-github-issues](../specs/005-fix-all-github-issues/) | unset | yes | yes | 6/6 | none | none |
-| [006-context-synthesis](../specs/006-context-synthesis/) | unset | yes | yes | 17/17 | [01_context_synthesis.feature](../tests/features/01_context_synthesis.feature) | none |
+| [006-context-synthesis](../specs/006-context-synthesis/) | unset | yes | yes | 17/17 | none | none |
 | [007-dual-loop-reasoning](../specs/007-dual-loop-reasoning/) | unset | yes | yes | 16/16 | none | [0004-implement-dual-loop-reasoning-core-](adr/0004-implement-dual-loop-reasoning-core-with-safety-matrix-gate.md) |
 | [008-safety-matrix](../specs/008-safety-matrix/) | unset | yes | yes | 8/8 | none | [0004-implement-dual-loop-reasoning-core-](adr/0004-implement-dual-loop-reasoning-core-with-safety-matrix-gate.md) |
 | [009-mcp-integrations](../specs/009-mcp-integrations/) | scaffold | yes | yes | 9/9 | [04_mcp_integrations.feature](../tests/features/04_mcp_integrations.feature) | none |
