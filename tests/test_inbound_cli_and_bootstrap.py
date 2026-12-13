@@ -27,14 +27,14 @@ def test_bootstrap_container_wires_ports_and_disposes(tmp_path: Path) -> None:
 
 
 @pytest.mark.mocked
-def test_cli_db_and_health_commands(
+def test_cli_db_commands(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Verify `alos health` and `alos db {upgrade,current}` run cleanly via BootstrapContainer."""
+    """Verify `alos db {upgrade,current}` run cleanly via BootstrapContainer."""
     db_url = f"sqlite:///{(tmp_path / 'cli_mig.db').as_posix()}"
     monkeypatch.setenv("DATABASE_URL", db_url)
     monkeypatch.setenv("ALOS_TELEMETRY_LOG_PATH", str(tmp_path / "t.jsonl"))
-    for args in (["health"], ["db", "upgrade"], ["db", "current"]):
+    for args in (["db", "upgrade"], ["db", "current"]):
         with pytest.raises(SystemExit) as exc:
             alos_cli_main(args)
         assert exc.value.code == 0

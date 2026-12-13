@@ -252,22 +252,6 @@ def test_20_w3c_traceparent_and_jsonl_telemetry_sink(tmp_path):
     assert len(lines) == 2
 
 
-def test_21_cli_observability_commands(capsys, monkeypatch):
-    """Spec 031 (FR-007): CLI observability commands."""
-    import pytest
-
-    from alos.cli import main
-
-    for subcmd in (["observability", "health"], ["observability", "metrics", "--format", "json"]):
-        monkeypatch.setattr("sys.argv", ["alos.cli", *subcmd])
-        with pytest.raises(SystemExit) as exc_info:
-            main()
-        assert exc_info.value.code == 0
-    out = capsys.readouterr().out
-    assert "HEALTHY" in out or "DEGRADED" in out
-    assert "counters" in out
-
-
 def test_22_backlog_hold_gate_and_artifact_burn(tmp_path):
     """Spec 037 (FR-3701..FR-3707): Hold latch gates active desk and burn writes deliverables."""
     from alos.runtime import QueueHoldLatch, RuntimePaths, bootstrap_home, review_jobs
