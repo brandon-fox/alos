@@ -14,7 +14,6 @@ from pydantic import BaseModel, ValidationError
 from alos.domain.models import speckit, telemetry
 from alos.domain.models.audit import AuditEvent, DecisionRecord
 from alos.domain.models.evaluation import EvaluationResult, RiskLevel
-from alos.domain.models.workflow import N8nExecutionResponse
 
 
 def _assert_rejected_attr(obj: Any, attr: str, value: Any) -> None:
@@ -62,13 +61,8 @@ def test_evaluation_and_provenance_models_frozen() -> None:
     _assert_invalid_payload(AuditEvent, {"step": "x", "status": "OK", "extra_key": 1})
 
 
-def test_workflow_speckit_and_crew_models_frozen() -> None:
-    """Verify workflow, speckit, and crew models preserve fields and enforce immutability."""
-    resp = N8nExecutionResponse(status_code=200, data={"ok": True}, execution_id="e1", error=None)
-    assert (resp.status_code, resp.execution_id, resp.error) == (200, "e1", None)
-    _assert_rejected_attr(resp, "status_code", 500)
-    _assert_invalid_payload(N8nExecutionResponse, {"status_code": 200, "unknown": 1})
-
+def test_speckit_and_crew_models_frozen() -> None:
+    """Verify speckit and crew models preserve fields and enforce immutability."""
     assert issubclass(speckit.InvalidStateTransitionError, ValueError)
     lifecycle = speckit.LifecycleRecord(feature_name="034-hexagonal")
     archive = speckit.ArchiveEntry(
