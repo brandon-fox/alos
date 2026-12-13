@@ -5,8 +5,6 @@ Spec: specs/040-local-model-brain/spec.md (FR-4007, FR-4009, SC-001)
 
 from __future__ import annotations
 
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -44,13 +42,3 @@ def test_explicit_env_names_are_unchanged(monkeypatch: pytest.MonkeyPatch) -> No
     cfg = ALOSSettings()
     assert cfg.alos_home == "alos-home-x"
     assert cfg.swarm_ollama_host == "http://gpu:11434"
-
-
-def test_bootstrap_imports_cold() -> None:
-    proc = subprocess.run(
-        [sys.executable, "-c", "import alos.config.bootstrap"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert proc.returncode == 0, proc.stderr

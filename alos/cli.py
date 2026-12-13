@@ -5,11 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from typing import TYPE_CHECKING, Any
-
-if TYPE_CHECKING:
-    from alos.core.config import ALOSConfig
-
+from typing import Any
 
 GOVERNOR_COMMANDS = frozenset(
     {
@@ -89,7 +85,7 @@ def _extract_governor_delegation(raw_args: list[str]) -> list[str] | None:
     return None
 
 
-def _build_main_parser(config: ALOSConfig) -> argparse.ArgumentParser:
+def _build_main_parser() -> argparse.ArgumentParser:
     epilog = (
         "Runtime & Compute Governor commands (accept --home PATH, --db-url URL, --mock):\n"
         "  bootstrap   Initialize ALOS_HOME, vault templates, and queue schema\n"
@@ -127,10 +123,6 @@ def _build_main_parser(config: ALOSConfig) -> argparse.ArgumentParser:
     archive_parser.add_argument("--restore", action="store_true", help="Restore archived spec")
     archive_parser.add_argument("--list", action="store_true", help="List archived specifications")
 
-    from alos.adapters.inbound.cli import register_inbound_subcommands
-
-    register_inbound_subcommands(subparsers)
-
     return parser
 
 
@@ -152,17 +144,7 @@ def main(argv: list[str] | None = None) -> None:
 
         sys.exit(governor_main(delegated))
 
-    from alos.adapters.inbound.cli import dispatch_inbound_command
-    from alos.core.config import ALOSConfig
-
-    config = ALOSConfig()
-    args = _build_main_parser(config).parse_args(raw)
-
-    if (handled := dispatch_inbound_command(args, config)) is not None:
-        code, output = handled
-        stream = sys.stderr if code != 0 else sys.stdout
-        print(output, file=stream)
-        sys.exit(code)
+    args = _build_main_parser().parse_args(raw)
 
     if args.subcommand == "speckit":
         if args.speckit_action == "lifecycle":
