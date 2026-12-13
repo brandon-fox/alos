@@ -1,73 +1,9 @@
-import json
-
 # TDD Tests mapping directly to SDD System Spec & BDD Gherkin Feature Specifications
 # Feature spec traceability:
 #   test_01  → specs/006-context-synthesis/spec.md
 #   test_02  → specs/007-dual-loop-reasoning/spec.md
 #   test_03  → specs/008-safety-matrix/spec.md
 #   test_06  → specs/007-dual-loop-reasoning/spec.md (end-to-end)
-#   test_07  → specs/010-audit-and-decision-log/spec.md (DecisionLogger entry structure)
-#   test_08  → specs/010-audit-and-decision-log/spec.md (alternatives_considered on rejection)
-
-
-def test_07_decision_log_entry_structure(tmp_path):
-    """TDD — RED phase: DecisionLogger must write all 12 required ADR fields.
-    Spec: specs/010-audit-and-decision-log/spec.md — FR-005, FR-006, SC-001, SC-003
-    """
-    from alos.domain.models.evaluation import RiskLevel
-    from alos.logs.decision_log import DecisionLogger
-    from alos.schemas.actions import GoogleCalendarEvent
-
-    log_file = tmp_path / "logs" / "decision_log.jsonl"
-    logger = DecisionLogger(log_file_path=str(log_file))
-
-    action = GoogleCalendarEvent(
-        title="Team Sync", start_time="2026-08-01T14:00:00", end_time="2026-08-01T15:00:00"
-    )
-
-    logger.log_decision(
-        trigger="Schedule meeting Team Sync for today",
-        action=action,
-        risk_level=RiskLevel.MEDIUM,
-        decision="APPROVED",
-        rationale="Event at 14:00 satisfies 'No meetings after 5:00 PM'.",
-        constitution_articles_checked=["I §1", "V"],
-        preferences_checked=["No meetings scheduled after 5:00 PM"],
-        corrections_checked=[],
-        alternatives_considered=[],
-        self_correction_rounds=0,
-    )
-
-    assert log_file.exists()
-    lines = log_file.read_text(encoding="utf-8").strip().split("\n")
-    assert len(lines) == 1
-
-    record = json.loads(lines[0])
-    # Verify all 12 required fields per FR-006
-    required_fields = [
-        "timestamp",
-        "decision_id",
-        "trigger",
-        "action_type",
-        "risk_level",
-        "decision",
-        "rationale",
-        "constitution_articles_checked",
-        "preferences_checked",
-        "corrections_checked",
-        "alternatives_considered",
-        "self_correction_rounds",
-    ]
-    for field in required_fields:
-        assert field in record, f"Missing required field: {field}"
-
-    assert record["decision_id"].startswith("D-")
-    assert record["trigger"] == "Schedule meeting Team Sync for today"
-    assert record["action_type"] == "google_calendar_create_event"
-    assert record["risk_level"] == "MEDIUM"
-    assert record["decision"] == "APPROVED"
-    assert record["constitution_articles_checked"] == ["I §1", "V"]
-    assert record["self_correction_rounds"] == 0
 
 
 def test_19_open_source_workflows_dir_configuration(monkeypatch, tmp_path):

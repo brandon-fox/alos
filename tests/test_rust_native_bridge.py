@@ -5,9 +5,7 @@ Spec: specs/003-rust-core-architectural-refactor/spec.md (FR-009)
 
 from __future__ import annotations
 
-from pathlib import Path
-
-from alos.native import get_bm25_indexer, get_journal_writer, get_safety_evaluator
+from alos.native import get_bm25_indexer, get_safety_evaluator
 
 
 def test_native_bridge_fallback_safety_evaluator() -> None:
@@ -30,19 +28,6 @@ def test_native_bridge_fallback_safety_evaluator() -> None:
         corrections=["Always use Delta for flight bookings"],
     )
     assert res_corr["valid"] is False
-
-
-def test_native_bridge_fallback_audit_journal_writer(tmp_path: Path) -> None:
-    """Test journal writer record appending and file path handling."""
-    log_path = str(tmp_path / "test_audit.jsonl")
-    writer = get_journal_writer(log_path)
-    assert writer.get_file_path() == log_path
-
-    success = writer.append_record('{"step": "test", "status": "APPROVED"}')
-    assert success is True
-
-    content = Path(log_path).read_text(encoding="utf-8")
-    assert "APPROVED" in content
 
 
 def test_native_bridge_fallback_bm25_indexer() -> None:

@@ -7,62 +7,9 @@ Constitution: Article VI (Human-Centric Non-Intrusiveness & Zero External Depend
 
 from __future__ import annotations
 
-import contextlib
 import math
-import os
-import sys
-import threading
-import time
 from collections import Counter
-from collections.abc import Generator
 from typing import Any, ClassVar
-
-_JOURNAL_LOCKS_GUARD = threading.Lock()
-_JOURNAL_LOCKS: dict[str, threading.Lock] = {}
-
-
-def _get_file_lock(abs_path: str) -> threading.Lock:
-    with _JOURNAL_LOCKS_GUARD:
-        lock = _JOURNAL_LOCKS.get(abs_path)
-        if lock is None:
-            lock = threading.Lock()
-            _JOURNAL_LOCKS[abs_path] = lock
-        return lock
-
-
-@contextlib.contextmanager
-def _interprocess_file_lock(lock_file_path: str) -> Generator[None, None, None]:
-    fd = os.open(lock_file_path, os.O_CREAT | os.O_RDWR, 0o644)
-    try:
-        if sys.platform == "win32":
-            import msvcrt
-
-            os.lseek(fd, 0, os.SEEK_SET)
-            if os.fstat(fd).st_size == 0:
-                os.write(fd, b"0")
-                os.lseek(fd, 0, os.SEEK_SET)
-            while True:
-                try:
-                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-                    break
-                except OSError:
-                    time.sleep(0.002)
-            try:
-                yield
-            finally:
-                os.lseek(fd, 0, os.SEEK_SET)
-                with contextlib.suppress(OSError):
-                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(fd, fcntl.LOCK_EX)
-            try:
-                yield
-            finally:
-                fcntl.flock(fd, fcntl.LOCK_UN)
-    finally:
-        os.close(fd)
 
 
 def _tokenize_bm25(text: str) -> list[str]:
@@ -127,34 +74,6 @@ class FallbackSafetyEvaluator:
                     "corrections_checked": corrections_checked,
                 }
         return {"valid": True, "critique": "VALID", "corrections_checked": corrections_checked}
-
-
-class FallbackAuditJournalWriter:
-    """Thread- and process-safe pure-Python fallback of FastAuditJournalWriter."""
-
-    def __init__(self, file_path: str) -> None:
-        self.file_path = file_path
-        abs_path = os.path.abspath(file_path)
-        os.makedirs(os.path.dirname(abs_path), exist_ok=True)
-        self._lock = _get_file_lock(abs_path)
-        self._ipc_lock_path = f"{abs_path}.lock"
-
-    def append_record(self, record_json: str) -> bool:
-        """Atomically append a single UTF-8 JSONL line across threads and OS processes."""
-        payload = (record_json + "\n").encode("utf-8")
-        flags = os.O_CREAT | os.O_WRONLY | os.O_APPEND
-        with self._lock, _interprocess_file_lock(self._ipc_lock_path):
-            fd = os.open(self.file_path, flags, 0o644)
-            try:
-                os.lseek(fd, 0, os.SEEK_END)
-                os.write(fd, payload)
-            finally:
-                os.close(fd)
-        return True
-
-    def get_file_path(self) -> str:
-        """Return target file path."""
-        return self.file_path
 
 
 class FallbackBM25Indexer:

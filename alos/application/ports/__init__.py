@@ -1,7 +1,6 @@
 """Ring 2 CQRS inbound and outbound port protocols."""
 
 from alos.application.ports.outbound import ChatModelPort as ChatModelPort
-from alos.application.ports.outbound import DecisionLoggerPort as DecisionLoggerPort
 from alos.application.ports.outbound import EmbedderPort as EmbedderPort
 from alos.application.ports.outbound import SpecKitRepositoryPort as SpecKitRepositoryPort
 from alos.application.ports.outbound import TelemetryPort as TelemetryPort

@@ -8,7 +8,6 @@ from __future__ import annotations
 from typing import Any
 
 from alos.native.fallback import (
-    FallbackAuditJournalWriter,
     FallbackBM25Indexer,
     FallbackSafetyEvaluator,
 )
@@ -28,13 +27,6 @@ def get_safety_evaluator() -> Any:
     if _NATIVE_MODULE is not None and hasattr(_NATIVE_MODULE, "FastSafetyEvaluator"):
         return _NATIVE_MODULE.FastSafetyEvaluator()
     return FallbackSafetyEvaluator()
-
-
-def get_journal_writer(file_path: str) -> Any:
-    """Return FastAuditJournalWriter if compiled, otherwise FallbackAuditJournalWriter."""
-    if _NATIVE_MODULE is not None and hasattr(_NATIVE_MODULE, "FastAuditJournalWriter"):
-        return _NATIVE_MODULE.FastAuditJournalWriter(file_path)
-    return FallbackAuditJournalWriter(file_path)
 
 
 def get_bm25_indexer(k1: float = 1.5, b: float = 0.75) -> Any:
