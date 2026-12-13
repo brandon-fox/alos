@@ -19,6 +19,8 @@ from alos.domain.inference import JobResult
 from alos.domain.models.evaluation import RiskLevel
 from alos.logs.decision_log import DecisionLogger
 from alos.logs.system_audit import SystemAuditLogger
+from alos.memory.obsidian_graph import ObsidianGraphEngine
+from alos.memory.obsidian_vault import ObsidianVaultParser
 from alos.native import HAS_NATIVE_EXTENSION
 from alos.native.fallback import (
     FallbackAuditJournalWriter,
@@ -101,6 +103,42 @@ def test_fuzz_audit_and_decision_jsonl_serialization(
     d_lines = dec_path.read_text(encoding="utf-8").splitlines()
     assert len(a_lines) >= 1 and json.loads(a_lines[-1])["metadata"]["blob"] == blob
     assert len(d_lines) >= 1 and json.loads(d_lines[-1])["rationale"] == reason
+
+
+@given(
+    frontmatter_block=st.sampled_from(
+        [
+            "",
+            "---\ntags: [alpha, beta]\n---\n",
+            "---\r\ntags: single_tag\r\n---\r\n",
+            "---\n::invalid: yaml: [\n---\n",
+            "---not-delimiter\n",
+        ]
+    ),
+    body=SAFE_TEXT,
+    link_target=st.from_regex(r"[A-Za-z0-9_-]{1,16}", fullmatch=True),
+)
+def test_fuzz_obsidian_vault_and_graph_parsers(
+    tmp_path: Path, frontmatter_block: str, body: str, link_target: str
+) -> None:
+    """FR-011: ObsidianVaultParser & ObsidianGraphEngine never crash on malformed frontmatter."""
+    vdir = tmp_path / f"v_{abs(hash((frontmatter_block, body, link_target))) % 100000}"
+    vdir.mkdir(parents=True, exist_ok=True)
+    note_a = vdir / "NoteA.md"
+    note_b = vdir / f"{link_target}.md"
+    note_a.write_text(
+        f"{frontmatter_block}{body}\n[[{link_target}|Alias#Sec]] #tag1\n",
+        encoding="utf-8",
+    )
+    note_b.write_text("Backlink [[NoteA]]", encoding="utf-8")
+
+    parser = ObsidianVaultParser(vault_dir=str(vdir))
+    notes = parser.parse_all()
+    assert len(notes) >= 1
+
+    graph = ObsidianGraphEngine(vault_dir=str(vdir))
+    hood = graph.get_neighborhood("NoteA", depth=1)
+    assert "NoteA" in hood.nodes and link_target in hood.nodes
 
 
 @given(
