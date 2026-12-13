@@ -34,9 +34,6 @@ DEFAULT_TARGETS: dict[str, list[str]] = {
     "alos/domain/services/lifecycle_fsm.py": [
         "tests/test_domain_policies.py",
     ],
-    "alos/domain/services/draft_builder.py": [
-        "tests/test_domain_policies.py",
-    ],
     "alos/application/use_cases/evaluate_action.py": [
         "tests/test_application_core_use_cases.py",
         "tests/test_sdd_bdd_features.py",

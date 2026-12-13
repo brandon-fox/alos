@@ -19,15 +19,10 @@ what the code does.
 1. [C4 views](c4.md): who uses ALOS, which processes and stores exist, and the parts of the
    swarm runtime.
 2. [Flows](flows.md): one diagram per loop: daemon tick, governor states, backlog staging,
-   burn executor, dispatcher, brain feeder, planner.
+   burn executor, dispatcher, brain feeder.
 
 ## Findings while mapping
 
-- `alos ask` never calls the local model. `alos/cli.py` builds `ALOSStateGraph`, and
-  `alos/core/graph.py` constructs `PlanActionUseCase(tracer=tr)` with no `llm`, so the planner
-  always falls back to the keyword registry. The model-backed planner from spec 040 is wired only
-  in `BootstrapContainer.build` (`alos/config/bootstrap.py`), which only the `db` and `health`
-  commands use.
 - [`../swarm.md`](../swarm.md) says stage 2 (standing loop, ledger) is not built. It is: see the
   daemon flow.
 - Two Ollama gates exist side by side: the governor's sensors and state machine

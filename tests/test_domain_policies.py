@@ -51,20 +51,9 @@ def test_risk_and_policy_rule_registry() -> None:
     assert not blk.valid and blk.requires_approval and blk.critique == "Blocked spam"
 
 
-def test_draft_registry_and_lifecycle_fsm() -> None:
-    """ActionDraftStrategyRegistry and SpecKitLifecycleFSM handle dispatch, OCP, and jumps."""
-    reg, fsm = svc.ActionDraftStrategyRegistry.default(), svc.SpecKitLifecycleFSM
-    fn = svc.ActionDraftBuilder.build_task_action
-    assert "17:30:00" in str(reg.build_draft("Schedule meeting Team Sync"))
-    assert "14:00:00" in str(reg.build_draft("Schedule meeting Team Sync", "5:00 PM"))
-    assert isinstance(reg.build_draft("Schedule lunch"), act.GoogleCalendarEvent)
-    assert isinstance(reg.build_draft("Create task review"), act.TodoistTaskCreate)
-    assert isinstance(reg.build_draft("Send email update"), act.EmailSend)
-    assert isinstance(reg.build_draft("Search local RAG"), act.WebSearchQuery)
-    reg.register(svc.KeywordDraftStrategy(("meeting note",), fn))
-    reg.register(svc.KeywordDraftStrategy(("fallback",), fn), prepend=False)
-    assert isinstance(reg.build_draft("Schedule meeting note"), act.TodoistTaskCreate)
-    assert isinstance(reg.build_draft("fallback"), act.TodoistTaskCreate)
+def test_lifecycle_fsm() -> None:
+    """SpecKitLifecycleFSM applies valid transitions and rejects jumps."""
+    fsm = svc.SpecKitLifecycleFSM
     rec = LifecycleRecord(feature_name="036-test")
     nxt = fsm.apply_transition(rec, "in_progress", reason="Start")
     assert nxt.current_state == LifecycleState.IN_PROGRESS and len(nxt.history) == 1

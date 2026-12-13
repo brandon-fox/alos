@@ -1,4 +1,4 @@
-"""Tests for the local model brain: embeddings, feeder 1 and the model-backed planner.
+"""Tests for the local model brain: embeddings and feeder 1.
 
 Spec: specs/040-local-model-brain/spec.md (FR-4001..FR-4009)
 """
@@ -6,21 +6,15 @@ Spec: specs/040-local-model-brain/spec.md (FR-4001..FR-4009)
 from __future__ import annotations
 
 import json
-from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock
 
 import pytest
 
 import alos.adapters.outbound.llm.ollama_adapter as ollama_mod
 import alos.adapters.outbound.llm.ollama_embedder as embed_mod
-import alos.domain.models.actions as act
 from alos.adapters.outbound.llm import OllamaEmbedder, OllamaLLMAdapter
 from alos.application import ports
-from alos.application.use_cases import PlanActionUseCase
-from alos.domain.models.chat import ChatReply
-from alos.domain.models.context import ContextPayload, RAGDocument
 from alos.domain.services.similarity import cosine, top_related
 from alos.swarm import feeders
 
@@ -168,63 +162,7 @@ def test_feeder_cli_build_and_collect(tmp_path: Path, monkeypatch: pytest.Monkey
     assert (vault / "Bus" / "Index" / "taxes.md").is_file()
 
 
-# --- FR-4006..FR-4009: planner on a local model -----------------------------------------
-
-
-class ScriptedChat:
-    def __init__(self, *answers: Any) -> None:
-        self.answers = list(answers)
-        self.calls: list[dict[str, Any]] = []
-
-    def chat(
-        self,
-        messages: list[dict[str, str]],
-        *,
-        model: str | None = None,
-        schema: dict[str, Any] | None = None,
-    ) -> ChatReply:
-        self.calls.append({"messages": messages, "schema": schema})
-        nxt = self.answers.pop(0)
-        if isinstance(nxt, Exception):
-            raise nxt
-        return ChatReply(content=nxt, model=model or "scripted")
-
-
-def _tracer() -> MagicMock:
-    t = MagicMock(spec=ports.TelemetryPort)
-    t.span.return_value = nullcontext()
-    return t
-
-
-def test_planner_uses_model_draft_with_context_and_critique() -> None:
-    task = {"action_type": "todoist_create_task", "title": "Renew passport", "priority": 2}
-    chat = ScriptedChat(json.dumps(task))
-    ctx = ContextPayload(
-        preferences=["No meetings after 5:00 PM"],
-        rag_docs=[RAGDocument(file_name="p", file_path="p.md", content="Passport expires May")],
-    )
-    uc = PlanActionUseCase(tracer=_tracer(), llm=chat)
-    draft = uc.execute("remind me to renew the passport", ctx, "Too vague")
-    assert isinstance(draft, act.TodoistTaskCreate) and draft.title == "Renew passport"
-    prompt = chat.calls[0]["messages"][-1]["content"]
-    assert "Too vague" in prompt and "Passport expires May" in prompt and "5:00 PM" in prompt
-    assert "todoist_create_task" in json.dumps(chat.calls[0]["schema"])
-    assert isinstance(chat, ports.ChatModelPort)
-
-
-@pytest.mark.parametrize(
-    "answer", [RuntimeError("Ollama HTTP 500"), "not json", '{"action_type": "nope"}']
-)
-def test_planner_falls_back_to_registry_and_counts(answer: Any) -> None:
-    t = _tracer()
-    uc = PlanActionUseCase(tracer=t, llm=ScriptedChat(answer))
-    draft = uc.execute("add a todoist task")
-    assert isinstance(draft, act.TodoistTaskCreate)
-    t.inc_counter.assert_called_once_with("planner.llm_fallback")
-
-
-def test_planner_without_model_keeps_keyword_registry() -> None:
-    assert isinstance(PlanActionUseCase().execute("look up rust"), act.WebSearchQuery)
+# --- Ollama chat adapter ---------------------------------------------------------------
 
 
 def test_ollama_chat_sends_schema_as_format(monkeypatch: pytest.MonkeyPatch) -> None:

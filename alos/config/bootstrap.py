@@ -5,24 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import alos.adapters.outbound.audit as _aud
-import alos.application.ports.outbound as _p
-import alos.application.use_cases as _uc
-from alos.adapters.outbound.llm import OllamaLLMAdapter
 from alos.config.settings import ALOSSettings
 from alos.core.config import ALOSConfig
 from alos.db.session import DatabaseManager
-
-
-def _planner_model(cfg: ALOSConfig) -> OllamaLLMAdapter | None:
-    """FR-4009: the planner calls the local model only when mock mode is off."""
-    if cfg.mock_mode:
-        return None
-    return OllamaLLMAdapter(cfg.ollama_base_url, cfg.ollama_model, timeout=cfg.planner_timeout_s)
-
-
-def build_planner(cfg: ALOSConfig, tracer: _p.TelemetryPort | None = None) -> _uc.PlanActionUseCase:
-    """FR-4010: the one place a PlanActionUseCase is built, with the model per FR-4009."""
-    return _uc.PlanActionUseCase(tracer=tracer, llm=_planner_model(cfg))
 
 
 @dataclass

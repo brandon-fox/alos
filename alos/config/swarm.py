@@ -1,6 +1,6 @@
 """Composition root for the swarm daemon's runners (spec 029, "Inference through ports").
 
-Kept apart from ``bootstrap.py`` so the daemon does not import the planner's adapters on
+Kept apart from ``bootstrap.py`` so the daemon does not import the database layer on
 start. Register a runner here, not in ``alos/swarm``.
 """
 

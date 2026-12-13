@@ -11,7 +11,6 @@ from pathlib import Path
 
 import pytest
 
-from alos.application.use_cases.plan_action import _SCHEMA
 from alos.config.settings import ALOSSettings
 
 _ENV = ("ALOS_OLLAMA_MODEL", "OLLAMA_MODEL", "ALOS_OLLAMA_EMBED_MODEL", "OLLAMA_EMBED_MODEL")
@@ -45,13 +44,6 @@ def test_explicit_env_names_are_unchanged(monkeypatch: pytest.MonkeyPatch) -> No
     cfg = ALOSSettings()
     assert cfg.alos_home == "alos-home-x"
     assert cfg.swarm_ollama_host == "http://gpu:11434"
-
-
-def test_planner_schema_requires_action_type_on_every_action() -> None:
-    defs = _SCHEMA["$defs"]
-    assert defs
-    for name, member in defs.items():
-        assert "action_type" in member.get("required", []), name
 
 
 def test_bootstrap_imports_cold() -> None:

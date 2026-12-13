@@ -13,14 +13,12 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from alos.core.context_assembler import ContextAssembler, ContextPayload
     from alos.core.evaluator import EvaluationResult, EvaluatorNode, RiskLevel
-    from alos.core.planner import PlannerNode
 
 _EXPORTS: dict[str, str] = {
     "ContextAssembler": "alos.core.context_assembler",
     "ContextPayload": "alos.core.context_assembler",
     "EvaluationResult": "alos.core.evaluator",
     "EvaluatorNode": "alos.core.evaluator",
-    "PlannerNode": "alos.core.planner",
     "RiskLevel": "alos.core.evaluator",
 }
 
@@ -29,7 +27,6 @@ __all__ = [
     "ContextPayload",
     "EvaluationResult",
     "EvaluatorNode",
-    "PlannerNode",
     "RiskLevel",
 ]
 
