@@ -13,9 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from alos.cli import _resolve_vault_dir
 from alos.cli import main as alos_cli_main
-from alos.core.graph import ALOSStateGraph  # noqa: F401 - avoid circular init before integrations
 from alos.db.session import DatabaseManager
 from alos.integrations.speckit.lifecycle import LifecycleState, SpecKitLifecycleManager
 from alos.memory.obsidian_graph import ObsidianGraphEngine
@@ -92,12 +90,6 @@ def test_cli_speckit_lifecycle_archive_and_vault_resolution(
             alos_cli_main(ok_args)
         assert exc.value.code == 0
 
-    # Portable vault fallback when local relative path does not exist
-    portable_home = tmp_path / "portable_h"
-    (portable_home / "vault").mkdir(parents=True)
-    monkeypatch.setenv("ALOS_HOME", str(portable_home))
-    resolved = _resolve_vault_dir("nonexistent_local_vault")
-    assert Path(resolved) == (portable_home / "vault").resolve()
     _ = capsys.readouterr()
 
 

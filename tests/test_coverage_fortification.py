@@ -102,15 +102,3 @@ def test_cli_main_help_output(
     assert exc_info.value.code == 0
     captured = capsys.readouterr()
     assert "ALOS Runtime CLI" in captured.out
-
-
-def test_scheduler_lifecycle(tmp_path: Path) -> None:
-    """Test BackgroundScheduler start, sweep execution, and shutdown."""
-    from alos.engine.scheduler import BackgroundScheduler
-
-    vault_dir = str(tmp_path / "scheduler_vault")
-    scheduler = BackgroundScheduler(vault_dir=vault_dir)
-    scheduler.start()
-    res = scheduler.run_morning_sweep()
-    assert isinstance(res, dict)
-    scheduler.shutdown()

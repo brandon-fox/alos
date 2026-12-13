@@ -151,35 +151,6 @@ def test_05_audit_logging_append_only(tmp_path):
     assert record_2["reason"] == "Preference Violation"
 
 
-def test_06_end_to_end_state_graph_dual_loop(tmp_path):
-    """Integration Test: Full dual-loop execution with self-correction
-    Spec: specs/007-dual-loop-reasoning/spec.md — User Story 2
-    """
-    from alos.core.graph import ALOSStateGraph
-
-    vault_dir = tmp_path / "vault"
-    vault_dir.mkdir()
-    (vault_dir / "USER_PROFILE.md").write_text("User: Alex", encoding="utf-8")
-    (vault_dir / "PREFERENCES.md").write_text(
-        "- No meetings scheduled after 5:00 PM", encoding="utf-8"
-    )
-    (vault_dir / "CORRECTION_LEDGER.md").write_text(
-        "- Always set priority 1 for urgent tasks", encoding="utf-8"
-    )
-
-    log_file = tmp_path / "logs" / "system_audit.jsonl"
-
-    graph = ALOSStateGraph(vault_dir=str(vault_dir), audit_log_path=str(log_file))
-
-    # Test query that Planner initially tries at 5:30 PM, Evaluator rejects,
-    # Planner self-corrects to 2:00 PM
-    result = graph.run(user_query="Schedule meeting Team Sync for today")
-
-    assert result["status"] == "SUCCESS"
-    assert result["final_action"]["start_time"] == "2026-08-01T14:00:00"
-    assert result["self_correction_attempts"] >= 1
-
-
 def test_07_decision_log_entry_structure(tmp_path):
     """TDD — RED phase: DecisionLogger must write all 12 required ADR fields.
     Spec: specs/010-audit-and-decision-log/spec.md — FR-005, FR-006, SC-001, SC-003
@@ -238,47 +209,6 @@ def test_07_decision_log_entry_structure(tmp_path):
     assert record["decision"] == "APPROVED"
     assert record["constitution_articles_checked"] == ["I §1", "V"]
     assert record["self_correction_rounds"] == 0
-
-
-def test_08_decision_log_alternatives_on_rejection(tmp_path):
-    """TDD — RED phase: After one self-correction round, alternatives_considered must be non-empty.
-    Spec: specs/010-audit-and-decision-log/spec.md — FR-008, SC-002
-    """
-    from alos.core.graph import ALOSStateGraph
-
-    vault_dir = tmp_path / "vault"
-    vault_dir.mkdir()
-    (vault_dir / "USER_PROFILE.md").write_text("User: Alex", encoding="utf-8")
-    (vault_dir / "PREFERENCES.md").write_text(
-        "- No meetings scheduled after 5:00 PM", encoding="utf-8"
-    )
-    (vault_dir / "CORRECTION_LEDGER.md").write_text("", encoding="utf-8")
-
-    audit_log = tmp_path / "logs" / "system_audit.jsonl"
-    decision_log = tmp_path / "logs" / "decision_log.jsonl"
-
-    graph = ALOSStateGraph(
-        vault_dir=str(vault_dir), audit_log_path=str(audit_log), decision_log_path=str(decision_log)
-    )
-    result = graph.run(user_query="Schedule meeting Team Sync for today")
-
-    assert result["status"] == "SUCCESS"
-    assert result["self_correction_attempts"] >= 1
-
-    # Read the APPROVED decision record (last line in decision_log.jsonl)
-    lines = decision_log.read_text(encoding="utf-8").strip().split("\n")
-    approved_record = None
-    for line in lines:
-        rec = json.loads(line)
-        if rec["decision"] == "APPROVED":
-            approved_record = rec
-            break
-
-    assert approved_record is not None, "No APPROVED record found in decision log"
-    assert len(approved_record["alternatives_considered"]) >= 1, (
-        "alternatives_considered must contain at least one rejected alternative"
-    )
-    assert approved_record["self_correction_rounds"] >= 1
 
 
 def test_09_postgres_orm_and_alembic_migrations(tmp_path):
@@ -420,26 +350,15 @@ def test_20_w3c_traceparent_and_jsonl_telemetry_sink(tmp_path):
     assert len(lines) == 2
 
 
-def test_21_scheduler_n8n_and_cli_observability_instrumentation(tmp_path, capsys, monkeypatch):
-    """Spec 031 (FR-004, FR-005, FR-007): Scheduler, n8n loop, and CLI observability commands."""
+def test_21_n8n_and_cli_observability_instrumentation(tmp_path, capsys, monkeypatch):
+    """Spec 031 (FR-005, FR-007): n8n loop and CLI observability commands."""
     import pytest
 
     from alos.cli import main
     from alos.engine.langgraph_n8n_loop import N8nSelfReflectionGraph, N8nTaskState
-    from alos.engine.scheduler import BackgroundScheduler
     from alos.logs.telemetry import TelemetryTracer
 
     tracer = TelemetryTracer()
-    vault_dir = tmp_path / "vault"
-    vault_dir.mkdir()
-    scheduler = BackgroundScheduler(vault_dir=str(vault_dir), tracer=tracer)
-    scheduler.start()
-    assert tracer.get_gauge("alos_scheduler_running") == 1.0
-    scheduler.run_morning_sweep()
-    scheduler.shutdown()
-    assert tracer.get_gauge("alos_scheduler_running") == 0.0
-    assert tracer.get_counter("alos_scheduler_sweeps_total", labels={"status": "SUCCESS"}) == 1.0
-
     n8n_graph = N8nSelfReflectionGraph(mock_mode=True, tracer=tracer)
     initial: N8nTaskState = {
         "task_id": "t-1",

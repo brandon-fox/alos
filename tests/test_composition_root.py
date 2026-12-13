@@ -6,17 +6,11 @@ Spec: specs/040-local-model-brain/spec.md (FR-4009, FR-4010)
 from __future__ import annotations
 
 import ast
-import json
 from pathlib import Path
 from typing import Any
 
-import pytest
-
-from alos import cli
-from alos.config import bootstrap
 from alos.core.context_assembler import ContextPayload as LegacyContext
 from alos.core.planner import PlannerNode
-from alos.domain.models.chat import ChatReply
 from alos.domain.models.context import ContextPayload
 
 _TASK = {"action_type": "todoist_create_task", "title": "Renew passport", "priority": 2}
@@ -29,62 +23,6 @@ _ALLOWED = {
     "alos/integrations/speckit/archiver.py",
     "alos/integrations/speckit/lifecycle.py",
 }
-
-
-class FakeChat:
-    """ChatModelPort fake that answers one valid Todoist task and records calls."""
-
-    def __init__(self) -> None:
-        self.calls: list[list[dict[str, str]]] = []
-
-    def chat(
-        self,
-        messages: list[dict[str, str]],
-        *,
-        model: str | None = None,
-        schema: dict[str, Any] | None = None,
-    ) -> ChatReply:
-        self.calls.append(messages)
-        return ChatReply(content=json.dumps(_TASK), model=model or "fake")
-
-
-@pytest.fixture
-def fake_chat(monkeypatch: pytest.MonkeyPatch) -> FakeChat:
-    fake = FakeChat()
-    monkeypatch.setattr(bootstrap, "OllamaLLMAdapter", lambda *_a, **_k: fake)
-    return fake
-
-
-def _ask(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mock: bool, query: str) -> Any:
-    monkeypatch.setenv("ALOS_MOCK_MODE", "true" if mock else "false")
-    monkeypatch.setenv("ALOS_TELEMETRY_ENABLED", "false")
-    monkeypatch.setenv("ALOS_AUDIT_LOG_PATH", str(tmp_path / "audit.jsonl"))
-    monkeypatch.setenv("ALOS_DECISION_LOG_PATH", str(tmp_path / "decision.jsonl"))
-    cli.main(["ask", query, "--vault", str(tmp_path)])
-
-
-def test_alos_ask_uses_the_local_model_planner(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-    fake_chat: FakeChat,
-) -> None:
-    _ask(monkeypatch, tmp_path, mock=False, query="remind me to renew the passport")
-    out = json.loads(capsys.readouterr().out)
-    assert len(fake_chat.calls) == 1
-    assert out["final_action"]["title"] == "Renew passport"
-
-
-def test_mock_mode_keeps_the_keyword_fallback(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-    fake_chat: FakeChat,
-) -> None:
-    _ask(monkeypatch, tmp_path, mock=True, query="add a todoist task")
-    out = json.loads(capsys.readouterr().out)
-    assert fake_chat.calls == []
-    assert out["final_action"]["title"] == "Schedule quarterly review"
 
 
 def test_planner_node_uses_the_injected_use_case_with_its_context() -> None:

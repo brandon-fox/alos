@@ -4,10 +4,8 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 import time
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -72,18 +70,6 @@ def _handle_speckit_archive(args: argparse.Namespace) -> None:
         res = archiver.archive_feature(args.feature)
     print(json.dumps(res, indent=2))
     sys.exit(0)
-
-
-def _resolve_vault_dir(configured: str) -> str:
-    from alos.runtime import RuntimePaths
-
-    local = Path(configured)
-    if local.exists():
-        return str(local.resolve())
-    portable = RuntimePaths.resolve().vault_dir
-    if portable.exists():
-        return str(portable)
-    return os.path.abspath(configured)
 
 
 def _extract_governor_delegation(raw_args: list[str]) -> list[str] | None:
@@ -202,16 +188,12 @@ def _build_main_parser(config: ALOSConfig) -> argparse.ArgumentParser:
     _register_observability_parser(subparsers, config)
     register_inbound_subcommands(subparsers)
 
-    ask_parser = subparsers.add_parser("ask", help="Run dual-loop reasoning query against vault")
-    ask_parser.add_argument("query", help="Task or life logistics prompt for ALOS")
-    ask_parser.add_argument("--vault", default=config.vault_dir, help="Path to Markdown vault")
     return parser
 
 
 def _print_banner() -> None:
     print("ALOS Runtime CLI v0.1.0")
     print("Usage: alos bootstrap | doctor | status | enqueue | tick | daemon | ledger")
-    print("Usage: alos ask 'Plan my schedule for today'")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -226,11 +208,6 @@ def main(argv: list[str] | None = None) -> None:
         from alos.swarm.queue import main as governor_main
 
         sys.exit(governor_main(delegated))
-
-    # Backward-compatible shorthand: `alos "Plan my morning"` maps to `alos ask "Plan my morning"`
-    known_roots = {"speckit", "ask", "observability", "db", "health", "-h", "--help"}
-    if raw[0] not in known_roots and not raw[0].startswith("-"):
-        raw = ["ask", *raw]
 
     from alos.adapters.inbound.cli import dispatch_inbound_command
     from alos.core.config import ALOSConfig
@@ -253,11 +230,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.subcommand == "observability":
         _handle_observability(args, config)
 
-    from alos.core.graph import ALOSStateGraph
-
-    vault_path = _resolve_vault_dir(str(args.vault))
-    graph = ALOSStateGraph(vault_dir=vault_path, config=config)
-    print(json.dumps(graph.run(args.query), indent=2))
+    _print_banner()
+    sys.exit(0)
 
 
 if __name__ == "__main__":

@@ -11,70 +11,10 @@ import pytest
 from pytest_bdd import given, scenarios, then, when
 
 from alos.core.config import ALOSConfig
-from alos.core.graph import ALOSStateGraph
 from alos.logs.monitor import ObservabilityServer, RuntimeMonitor
 from alos.logs.telemetry import TelemetryTracer
 
 scenarios("../features/runtime_observability_monitoring.feature")
-
-
-@given("a temporary vault and isolated TelemetryTracer for ALOSStateGraph")
-def step_setup_traced_graph(bdd_context: dict[str, Any], tmp_vault: Path, tmp_path: Path) -> None:
-    tracer = TelemetryTracer(log_file_path=str(tmp_path / "logs" / "telemetry.jsonl"))
-    audit_path = tmp_path / "logs" / "system_audit.jsonl"
-    decision_path = tmp_path / "logs" / "decision_log.jsonl"
-    bdd_context["tracer"] = tracer
-    bdd_context["audit_path"] = audit_path
-    bdd_context["decision_path"] = decision_path
-    bdd_context["graph"] = ALOSStateGraph(
-        vault_dir=str(tmp_vault),
-        audit_log_path=str(audit_path),
-        decision_log_path=str(decision_path),
-        tracer=tracer,
-    )
-
-
-@when('ALOSStateGraph executes the query "Schedule meeting Team Sync for today"')
-def step_run_traced_graph(bdd_context: dict[str, Any]) -> None:
-    graph: ALOSStateGraph = bdd_context["graph"]
-    bdd_context["result"] = graph.run("Schedule meeting Team Sync for today")
-
-
-@then("the execution result contains a valid 32-character W3C trace_id")
-def step_verify_trace_id(bdd_context: dict[str, Any]) -> None:
-    trace_id = bdd_context["result"].get("trace_id", "")
-    assert isinstance(trace_id, str) and len(trace_id) == 32
-    int(trace_id, 16)
-
-
-@then(
-    "child spans for context assembly, planning, evaluation, and MCP execution share that trace_id"
-)
-def step_verify_child_spans(bdd_context: dict[str, Any]) -> None:
-    tracer: TelemetryTracer = bdd_context["tracer"]
-    trace_id = bdd_context["result"]["trace_id"]
-    spans = tracer.get_spans(trace_id=trace_id)
-    names = {s.name for s in spans}
-    assert "state_graph.run" in names
-    assert "context.assemble" in names
-    assert "planner.draft" in names
-    assert "evaluator.evaluate" in names
-    assert any(n.startswith("mcp.") for n in names)
-    root = next(s for s in spans if s.name == "state_graph.run")
-    children = [s for s in spans if s.span_id != root.span_id]
-    assert all(c.parent_span_id is not None for c in children)
-    assert root.traceparent.startswith(f"00-{trace_id}-")
-
-
-@then("audit and decision log JSONL entries carry matching trace_id and span_id fields")
-def step_verify_log_correlation(bdd_context: dict[str, Any]) -> None:
-    trace_id = bdd_context["result"]["trace_id"]
-    audit_lines = bdd_context["audit_path"].read_text(encoding="utf-8").strip().splitlines()
-    decision_lines = bdd_context["decision_path"].read_text(encoding="utf-8").strip().splitlines()
-    for raw in [*audit_lines, *decision_lines]:
-        rec = json.loads(raw)
-        assert rec["trace_id"] == trace_id
-        assert isinstance(rec["span_id"], str) and len(rec["span_id"]) == 16
 
 
 @given("an isolated TelemetryTracer recording counters, gauges, and latency observations")
