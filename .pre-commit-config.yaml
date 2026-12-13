@@ -45,14 +45,6 @@ repos:
         always_run: true
         stages: [pre-commit]
 
-      - id: cargo-fmt
-        name: Cargo Rust Formatter (pre-commit)
-        entry: python -c "import subprocess, shutil; cmd = shutil.which('cargo'); subprocess.run([cmd, 'fmt', '--manifest-path', 'crates/alos_native/Cargo.toml']) if cmd else print('Cargo not available locally, skipping cargo fmt')"
-        language: system
-        pass_filenames: false
-        always_run: true
-        stages: [pre-commit]
-
       - id: pytest-light-unit
         name: Light Unit & Meta Tests (pre-commit)
         entry: uv run python scripts/run_pytest_clean.py -m "not docker" --ignore=tests/benchmarks -q

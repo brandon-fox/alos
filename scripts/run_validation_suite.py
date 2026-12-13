@@ -86,37 +86,6 @@ def _build_static_gates() -> list[tuple[int, str, list[str]]]:
         (5, "Bandit security scan", [py, "-m", "bandit", "-r", "alos", "-s", "B101", "-q"]),
         (6, "pyadr ADR sanity check", [uv, "run", "pyadr", "check-adr-repo", "--no-ansi"]),
     ]
-    cargo = shutil.which("cargo")
-    if cargo is not None:
-        manifest = "crates/alos_native/Cargo.toml"
-        gates.extend(
-            [
-                (
-                    7,
-                    "Rust cargo fmt check",
-                    [cargo, "fmt", "--manifest-path", manifest, "--", "--check"],
-                ),
-                (
-                    8,
-                    "Rust cargo clippy check",
-                    [
-                        cargo,
-                        "clippy",
-                        "--manifest-path",
-                        manifest,
-                        "--no-default-features",
-                        "--",
-                        "-D",
-                        "warnings",
-                    ],
-                ),
-                (
-                    9,
-                    "Rust cargo unit & proptest suite",
-                    [cargo, "test", "--manifest-path", manifest, "--no-default-features"],
-                ),
-            ]
-        )
     return gates
 
 

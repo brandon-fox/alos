@@ -41,28 +41,6 @@ jobs:
           path: dist/
           retention-days: 7
 
-  build-rust-binary:
-    name: build-rust-binary
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      PYO3_PYTHON: python3
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Setup Rust & Python (cached)
-        uses: brandon-fox/.github/.github/actions/setup-rust-cached@595a8111464a72b0d27e3e7391dcc713f002a73a # main
-        with:
-          python-version: '3.12'
-          workspaces: crates/alos_native
-      - name: Build Release Binary
-        run: cargo build --manifest-path crates/alos_native/Cargo.toml --release
-      - name: Upload Rust Artifacts
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v4.6.0
-        with:
-          name: rust-native-release
-          path: crates/alos_native/target/release/
-          retention-days: 7
-
   docker-build-publish-dryrun:
     name: docker-build-publish-dryrun
     runs-on: ubuntu-latest
@@ -90,7 +68,7 @@ jobs:
 
   auto-release-notes:
     name: auto-release-notes
-    needs: [build-python-wheel, build-rust-binary]
+    needs: [build-python-wheel]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 30

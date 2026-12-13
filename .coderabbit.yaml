@@ -39,9 +39,6 @@ reviews:
         - Strict Typing & Quality: Verify type annotations (mypy compatibility).
         - Fix-First Policy: Any `# type: ignore` or `# noqa` must include explicit error codes AND a technical justification comment.
         - Error Handling: Prevent swallowed exceptions or missing root cause logging.
-    - path: "crates/**/*.rs"
-      instructions: |
-        - Rust Standards: Enforce memory safety, explicit `Result`/`Option` error handling, and zero unnecessary `unsafe` blocks.
     - path: "tests/**/*.py"
       instructions: |
         - Test Quality: Verify assertions and ensure tests do not mock out core logic without validation.

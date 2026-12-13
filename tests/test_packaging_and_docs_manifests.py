@@ -39,29 +39,13 @@ def test_mkdocs_strict_build_passes(tmp_path: Path) -> None:
 
 
 @pytest.mark.meta
-def test_rust_cargo_lock_and_cargo_deny_exist() -> None:
-    """Spec 038 FR-007: Cargo.lock and deny.toml must exist for reproducible Rust builds."""
-    cargo_lock = REPO_ROOT / "crates" / "alos_native" / "Cargo.lock"
-    assert cargo_lock.is_file(), "crates/alos_native/Cargo.lock must be committed"
-    lock_text = cargo_lock.read_text(encoding="utf-8")
-    assert 'name = "alos_native"' in lock_text and 'name = "pyo3"' in lock_text
-
-    deny_toml = REPO_ROOT / "deny.toml"
-    assert deny_toml.is_file(), "deny.toml must exist at repository root"
-    deny_text = deny_toml.read_text(encoding="utf-8")
-    for section in ("[advisories]", "[licenses]", "[bans]", "[sources]"):
-        assert section in deny_text, f"Missing {section} in deny.toml"
-
-
-@pytest.mark.meta
-def test_dependabot_covers_all_four_ecosystems_with_groups() -> None:
-    """Spec 038 FR-007: dependabot.yml must cover uv, cargo, github-actions, and docker."""
+def test_dependabot_covers_all_three_ecosystems_with_groups() -> None:
+    """Spec 038 FR-007: dependabot.yml must cover uv, github-actions, and docker."""
     dep_cfg = yaml.safe_load((REPO_ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
     updates = {u["package-ecosystem"]: u for u in dep_cfg.get("updates", [])}
-    assert {"uv", "cargo", "github-actions", "docker"} <= set(updates), (
+    assert {"uv", "github-actions", "docker"} <= set(updates), (
         f"Missing ecosystems in dependabot.yml: {set(updates)}"
     )
-    assert updates["cargo"]["directory"] == "/crates/alos_native"
     assert "groups" in updates["github-actions"], "github-actions updates must be grouped"
     assert "groups" in updates["uv"], "uv updates must be grouped"
 

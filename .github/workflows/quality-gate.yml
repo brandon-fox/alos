@@ -1,5 +1,5 @@
 # Unified Quality Gate & Terminal Merge Gate (Spec 038 FR-001..FR-006)
-# Consolidates Python static analysis, dual-OS pytest/Behave, Rust PyO3/cargo-deny/mutants,
+# Consolidates Python static analysis, dual-OS pytest/Behave,
 # Docker/Sandbox isolation, SpecKit/ADR/ADE governance, and strict Dependency Review behind ci-merge-gate.
 
 name: Quality Gate
@@ -199,7 +199,6 @@ jobs:
     timeout-minutes: 10
     outputs:
       python: ${{ steps.filter.outputs.python }}
-      rust: ${{ steps.filter.outputs.rust }}
       docker: ${{ steps.filter.outputs.docker }}
       docs: ${{ steps.filter.outputs.docs }}
     steps:
@@ -222,10 +221,6 @@ jobs:
               - '.specify/**'
               - 'docs/adr/**'
               - 'mkdocs.yml'
-              - 'deny.toml'
-            rust:
-              - 'crates/**'
-              - 'deny.toml'
             docker:
               - 'Dockerfile*'
               - 'docker-compose*'
@@ -382,90 +377,10 @@ jobs:
           path: reports/python-mutants.json
           retention-days: 7
 
-  rust-checks:
-    name: rust-checks
-    needs: [changes]
-    if: needs.changes.outputs.rust == 'true' || github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      PYO3_PYTHON: python3
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: brandon-fox/.github/.github/actions/setup-rust-cached@595a8111464a72b0d27e3e7391dcc713f002a73a # main
-        with:
-          python-version: '3.12'
-          workspaces: crates/alos_native
-      - name: Rust Format, Clippy & Native Proptest Suite
-        run: |
-          cargo fmt --manifest-path crates/alos_native/Cargo.toml -- --check
-          cargo clippy --manifest-path crates/alos_native/Cargo.toml --no-default-features -- -D warnings
-          cargo test --manifest-path crates/alos_native/Cargo.toml --no-default-features
-      - name: Rust Advisories, Licenses & Bans Audit (cargo-deny)
-        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
-        with:
-          manifest-path: crates/alos_native/Cargo.toml
-
-  rust-windows:
-    name: rust-windows
-    needs: [changes]
-    if: needs.changes.outputs.rust == 'true' || github.event_name != 'pull_request'
-    runs-on: windows-latest
-    timeout-minutes: 30
-    env:
-      PYO3_PYTHON: python
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: brandon-fox/.github/.github/actions/setup-rust-cached@595a8111464a72b0d27e3e7391dcc713f002a73a # main
-        with:
-          python-version: '3.12'
-          workspaces: crates/alos_native
-      - name: Rust Windows Format, Clippy & Proptest Suite
-        run: |
-          cargo fmt --manifest-path crates/alos_native/Cargo.toml -- --check
-          cargo clippy --manifest-path crates/alos_native/Cargo.toml --no-default-features -- -D warnings
-          cargo test --manifest-path crates/alos_native/Cargo.toml --no-default-features
-
-  rust-native-parity-and-mutants:
-    name: rust-native-parity-and-mutants
-    needs: [changes]
-    if: needs.changes.outputs.rust == 'true' || github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: brandon-fox/.github/.github/actions/setup-rust-cached@595a8111464a72b0d27e3e7391dcc713f002a73a # main
-        with:
-          python-version: '3.12'
-          workspaces: crates/alos_native
-      - uses: ./.github/actions/setup-python-ci
-      - name: Build Native Wheel, Isolated Import Smoke & Differential Fuzzing
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          uv run maturin build --manifest-path crates/alos_native/Cargo.toml --release --out dist-wheel
-          wheels=(dist-wheel/*.whl)
-          WHEEL_FILE="${wheels[0]}"
-          uv run --isolated --no-project --with "$WHEEL_FILE" python -c "import alos_native; assert alos_native.FastSafetyEvaluator().classify_risk('web_search') == 'LOW'"
-          uv pip install "$WHEEL_FILE"
-          uv run python scripts/run_pytest_clean.py tests/test_rust_native_bridge.py tests/test_rust_native_parity.py tests/test_fuzz_properties.py
-      - name: Install precompiled cargo-mutants and cargo-nextest
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
-        with:
-          tool: cargo-mutants,cargo-nextest
-      - name: Run cargo-mutants
-        run: cargo mutants --manifest-path crates/alos_native/Cargo.toml --jobs 4
-
   dependency-review:
     name: dependency-review
     needs: [changes]
-    if: github.event_name == 'pull_request' && (needs.changes.outputs.python == 'true' || needs.changes.outputs.rust == 'true')
+    if: github.event_name == 'pull_request' && needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -543,9 +458,6 @@ jobs:
       - pytest-windows
       - combined-coverage
       - qa-deep-fanout
-      - rust-checks
-      - rust-windows
-      - rust-native-parity-and-mutants
       - dependency-review
       - docker-validate
     runs-on: ubuntu-latest
@@ -564,7 +476,6 @@ jobs:
           outputs = needs.get("changes", {}).get("outputs", {})
           py_active = outputs.get("python") == "true" or event != "pull_request"
           docs_active = outputs.get("docs") == "true" or py_active
-          rust_active = outputs.get("rust") == "true" or event != "pull_request"
           docker_active = outputs.get("docker") == "true" or event != "pull_request"
 
           errors = []
@@ -585,8 +496,6 @@ jobs:
               active_required.append("python-static")
           if py_active:
               active_required.extend(["combined-coverage", "qa-deep-fanout"])
-          if rust_active:
-              active_required.extend(["rust-checks", "rust-windows", "rust-native-parity-and-mutants"])
           if docker_active:
               active_required.append("docker-validate")
 

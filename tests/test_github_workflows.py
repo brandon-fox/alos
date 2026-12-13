@@ -72,9 +72,6 @@ def test_consolidated_quality_gate_lanes_and_merge_gate() -> None:
         "pytest-windows",
         "combined-coverage",
         "qa-deep-fanout",
-        "rust-checks",
-        "rust-windows",
-        "rust-native-parity-and-mutants",
         "dependency-review",
         "docker-validate",
         "ci-merge-gate",
@@ -99,7 +96,7 @@ def test_consolidated_quality_gate_lanes_and_merge_gate() -> None:
         for step in job.get("steps", [])
     )
     assert "First-ADE/.github/.github/actions/ade-axioms@" in content and "gpgsig" in content
-    assert "EmbarkStudios/cargo-deny-action@" in content
+    assert "cargo" not in content
     assert "mkdocs build --strict" in content
     assert "pyadr check-adr-repo" in content
     assert "scope=alos-sandbox-base" in content and "scope=alos-sandbox-full" in content
