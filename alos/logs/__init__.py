@@ -2,7 +2,7 @@
 
 Exports resolve lazily (PEP 562). ``decision_log`` and ``system_audit`` import the audit
 adapters, which import ``alos.logs.telemetry``; eager imports here made that a cycle on a
-cold ``import alos.config.bootstrap``.
+cold import.
 """
 
 from __future__ import annotations
