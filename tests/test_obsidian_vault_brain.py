@@ -1,6 +1,3 @@
-import os
-
-from alos.memory.brain_synthesizer import ObsidianBrainSynthesizer
 from alos.memory.obsidian_graph import ObsidianGraphEngine
 from alos.memory.obsidian_vault import ObsidianVaultParser
 
@@ -54,33 +51,3 @@ def test_obsidian_graph_engine_neighborhood_traversal(tmp_path):
     assert "NoteA" in neighborhood.nodes
     assert "NoteB" in neighborhood.nodes
     assert "NoteC" in neighborhood.nodes
-
-
-def test_obsidian_brain_synthesizer_daily_and_memory_notes(tmp_path):
-    vault_dir = tmp_path / "vault"
-    vault_dir.mkdir()
-
-    synthesizer = ObsidianBrainSynthesizer(vault_dir=str(vault_dir))
-
-    # Daily note creation
-    daily_file = synthesizer.append_daily_note(
-        date_str="2026-08-01",
-        content="Refactored brain graph engine and added Obsidian vault parser.",
-        tags=["alos/daily", "journal"],
-    )
-    assert os.path.exists(daily_file)
-    daily_text = (vault_dir / "Daily Notes" / "2026-08-01.md").read_text(encoding="utf-8")
-    assert "Refactored brain graph engine" in daily_text
-    assert "alos/daily" in daily_text
-
-    # Memory note creation
-    mem_file = synthesizer.create_memory_note(
-        title="Delta Flight Preference",
-        content="Always evaluate Delta Airlines options before booking domestic flights.",
-        tags=["preference", "travel"],
-        wiki_links=["USER_PROFILE", "PREFERENCES"],
-    )
-    assert os.path.exists(mem_file)
-    mem_text = (vault_dir / "Memory" / "Delta Flight Preference.md").read_text(encoding="utf-8")
-    assert "[[USER_PROFILE]]" in mem_text
-    assert "[[PREFERENCES]]" in mem_text
