@@ -50,9 +50,7 @@ class ALOSSettings(BaseSettings):
     error_rate_threshold: float = 0.25
     log_level: str = "INFO"
     log_format: Literal["json", "text"] = "json"
-    database_url: str = _f(
-        "database_url", "postgresql+psycopg://postgres:postgres@localhost:5432/n8n"
-    )
+    database_url: str = _f("database_url", "sqlite:///alos.db")
     redis_host: str = _f("redis_host", "localhost")
     redis_port: int = _f("redis_port", 6379)
     ollama_base_url: str = _f("ollama_base_url", "http://localhost:11434")

@@ -1,19 +1,12 @@
-"""Database ORM models, session management, and migrations package."""
+"""Database ORM models and session management for the compute queue."""
 
 from alos.db.base import Base
-from alos.db.models import (
-    AuditLogModel,
-    DecisionRecordModel,
-    ExecutionStateModel,
-    UserProfileModel,
-)
+from alos.db.models import ComputeCapacityLedgerModel, ComputeQueueJobModel
 from alos.db.session import DatabaseManager
 
 __all__ = [
-    "AuditLogModel",
     "Base",
+    "ComputeCapacityLedgerModel",
+    "ComputeQueueJobModel",
     "DatabaseManager",
-    "DecisionRecordModel",
-    "ExecutionStateModel",
-    "UserProfileModel",
 ]
