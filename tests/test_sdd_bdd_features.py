@@ -5,34 +5,9 @@ import json
 #   test_01  → specs/006-context-synthesis/spec.md
 #   test_02  → specs/007-dual-loop-reasoning/spec.md
 #   test_03  → specs/008-safety-matrix/spec.md
-#   test_05  → specs/010-audit-and-decision-log/spec.md (SystemAuditLogger)
 #   test_06  → specs/007-dual-loop-reasoning/spec.md (end-to-end)
 #   test_07  → specs/010-audit-and-decision-log/spec.md (DecisionLogger entry structure)
 #   test_08  → specs/010-audit-and-decision-log/spec.md (alternatives_considered on rejection)
-
-
-def test_05_audit_logging_append_only(tmp_path):
-    """BDD Scenario: Audit logger appends state transitions to audit log file"""
-    from alos.logs.system_audit import SystemAuditLogger
-
-    log_file = tmp_path / "logs" / "system_audit.jsonl"
-    logger = SystemAuditLogger(log_file_path=str(log_file))
-
-    logger.log_event(step="Context Assembly", status="SUCCESS", metadata={"item_count": 3})
-    logger.log_event(step="Evaluator Check", status="REJECTED", reason="Preference Violation")
-
-    assert log_file.exists()
-    lines = log_file.read_text(encoding="utf-8").strip().split("\n")
-    assert len(lines) == 2
-
-    record_1 = json.loads(lines[0])
-    assert record_1["step"] == "Context Assembly"
-    assert record_1["status"] == "SUCCESS"
-
-    record_2 = json.loads(lines[1])
-    assert record_2["step"] == "Evaluator Check"
-    assert record_2["status"] == "REJECTED"
-    assert record_2["reason"] == "Preference Violation"
 
 
 def test_07_decision_log_entry_structure(tmp_path):

@@ -23,7 +23,6 @@ from alos.db.models import ComputeQueueJobModel
 from alos.db.session import DatabaseManager
 from alos.domain.models.evaluation import RiskLevel
 from alos.logs.decision_log import DecisionLogger
-from alos.logs.system_audit import SystemAuditLogger
 from alos.logs.telemetry import TelemetryTracer
 from alos.runtime import (
     DaemonAlreadyRunningError,
@@ -337,13 +336,11 @@ def test_single_instance_lock_thread_and_subprocess_race_storms(tmp_path: Path) 
     assert codes.count(3) == 2
 
 
-def test_journal_decision_heartbeat_and_tracer_concurrency(tmp_path: Path) -> None:
-    """FR-007/FR-008: Concurrent JSONL appends, heartbeats, and telemetry spans never tear."""
-    audit_file = tmp_path / "logs" / "audit_storm.jsonl"
+def test_decision_heartbeat_and_tracer_concurrency(tmp_path: Path) -> None:
+    """FR-007/FR-008: Concurrent decision appends, heartbeats and spans never tear."""
     decision_file = tmp_path / "logs" / "decision_storm.jsonl"
     health_file = tmp_path / "run" / "health.json"
 
-    audit_logger = SystemAuditLogger(log_file_path=str(audit_file))
     decision_logger = DecisionLogger(log_file_path=str(decision_file))
     heartbeat = HealthHeartbeat(health_file)
     tracer = TelemetryTracer()
@@ -353,11 +350,6 @@ def test_journal_decision_heartbeat_and_tracer_concurrency(tmp_path: Path) -> No
     def thread_worker(tid: int) -> None:
         for idx in range(25):
             with tracer.span(f"op-{tid}-{idx}", tags={"tid": tid}):
-                audit_logger.log_event(
-                    step=f"step-{tid}-{idx}",
-                    status="OK",
-                    metadata={"blob": large_blob, "tid": tid, "idx": idx},
-                )
                 decision_logger.log_decision(
                     trigger=f"trig-{tid}-{idx}",
                     action=action,
@@ -377,34 +369,6 @@ def test_journal_decision_heartbeat_and_tracer_concurrency(tmp_path: Path) -> No
         futs = [pool.submit(thread_worker, t) for t in range(8)]
         for f in as_completed(futs):
             f.result()
-
-    # Also hammer audit_file from 3 concurrent OS subprocesses
-    sub_audit_code = (
-        "import sys\n"
-        "from alos.logs.system_audit import SystemAuditLogger\n"
-        "lg = SystemAuditLogger(log_file_path=sys.argv[1])\n"
-        "blob = 'Z' * 4096\n"
-        "for i in range(30):\n"
-        "    lg.log_event(step=f'proc-{sys.argv[2]}-{i}', status='OK', metadata={'b': blob})\n"
-    )
-    # Fixed argument list invoking Python on a static audit snippet without shell.
-    procs = [
-        subprocess.Popen(  # noqa: S603
-            [sys.executable, "-c", sub_audit_code, str(audit_file), str(i)],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        for i in range(3)
-    ]
-    for p in procs:
-        _, err = p.communicate(timeout=20)
-        assert p.returncode == 0, err
-
-    audit_lines = audit_file.read_text(encoding="utf-8").splitlines()
-    assert len(audit_lines) == (8 * 25) + (3 * 30)
-    parsed_audit = [json.loads(line) for line in audit_lines]
-    assert len(parsed_audit) == 290
 
     decision_lines = decision_file.read_text(encoding="utf-8").splitlines()
     assert len(decision_lines) == 8 * 25

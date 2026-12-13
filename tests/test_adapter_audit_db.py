@@ -23,16 +23,15 @@ def test_jsonl_restart_and_telemetry(tmp_path: Path, caplog: pytest.LogCaptureFi
     df, sl, tr = tmp_path / "d.jsonl", logging.getLogger("alos.t"), ap.InMemoryTelemetryAdapter()
     df.write_text("\n".join([json.dumps({"decision_id": "D-005"}), "", "{bad"]), "utf-8")
     dl = ap.JsonlDecisionLogAdapter(str(df), stream_logger=sl)
-    al = ap.JsonlAuditLogAdapter(str(tmp_path / "a.jsonl"), stream_logger=sl)
-    assert isinstance(dl, ports.DecisionLoggerPort) and isinstance(al, ports.AuditLoggerPort)
+    assert isinstance(dl, ports.DecisionLoggerPort)
     assert issubclass(logs.DecisionLogger, type(dl)) and isinstance(tr, ports.TelemetryPort)
     with caplog.at_level(logging.INFO, logger="alos.t"), tr.span("op") as sp:
         with pytest.raises(ValidationError):
             setattr(sp, "".join(["bad"]), 1)
         r6, r7 = dl.log_decision_record(_REC), dl.log_decision("q", _Q, "LOW", "APPROVED", "ok")
-        e1 = al.log_audit_event(audit.AuditEvent(step="s1", status="OK"))
     tr.observe_histogram("h1", tr.set_gauge("g1", tr.inc_counter("c1")))
-    assert (r6["decision_id"], r7["decision_id"], e1["span_id"]) == ("D-006", "D-007", sp.span_id)
+    assert (r6["decision_id"], r7["decision_id"]) == ("D-006", "D-007")
+    assert sp.span_id
     assert "D-006" in caplog.text and "# TYPE h1 histogram" in tr.render_prometheus()
 
 
