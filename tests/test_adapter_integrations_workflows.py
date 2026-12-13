@@ -9,28 +9,12 @@ from typing import Any
 
 import pytest
 
-import alos.adapters.outbound.integrations as ig
-import alos.application.ports.outbound as ports
 from alos.adapters.outbound import llm as llm_mod
 
 
-class _PingHandler:
-    def execute(self, payload: dict[str, Any]) -> dict[str, Any]:
-        return {"status": "SUCCESS", "pong": payload.get("msg", "")}
-
-
 @pytest.mark.mocked
-def test_mcp_and_ollama_adapters() -> None:
-    """Verify MCPGatewayAdapter and OllamaLLMAdapter mock & validation paths."""
-    registry = ig.ToolHandlerRegistry.default()
-    gw = ig.MCPGatewayAdapter(registry=registry)
-    assert isinstance(gw, ports.MCPGatewayPort) and len(registry.list_tools()) == 5
-    for tool_name in list(registry.handlers):
-        assert gw.execute_tool(tool_name, {"title": "T", "query": "q"})["status"] == "SUCCESS"
-    assert gw.execute_tool("missing", {})["status"] == "UNKNOWN_TOOL"
-    gw.register_handler("ping", _PingHandler())
-    assert gw.execute_tool("ping", {"msg": "ok"})["pong"] == "ok"
-
+def test_ollama_adapter_mock_and_validation() -> None:
+    """Verify OllamaLLMAdapter mock & validation paths."""
     bot = llm_mod.OllamaLLMAdapter(model="ollama/qwen2.5:7b", mock_mode=True)
     assert "hi" in bot.generate("hi")["response"]
     assert "yo" in bot.chat([{"role": "user", "content": "yo"}]).content

@@ -4,7 +4,5 @@ from alos.application.ports.outbound import AuditLoggerPort as AuditLoggerPort
 from alos.application.ports.outbound import ChatModelPort as ChatModelPort
 from alos.application.ports.outbound import DecisionLoggerPort as DecisionLoggerPort
 from alos.application.ports.outbound import EmbedderPort as EmbedderPort
-from alos.application.ports.outbound import HumanApprovalGatePort as HumanApprovalGatePort
-from alos.application.ports.outbound import MCPGatewayPort as MCPGatewayPort
 from alos.application.ports.outbound import SpecKitRepositoryPort as SpecKitRepositoryPort
 from alos.application.ports.outbound import TelemetryPort as TelemetryPort

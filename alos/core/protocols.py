@@ -6,7 +6,7 @@ dict-returning protocols remain here temporarily until Wave 3 adapters migrate.
 
 from typing import Any, Protocol, runtime_checkable
 
-from alos.application.ports.outbound import MCPGatewayPort, TelemetryPort
+from alos.application.ports.outbound import TelemetryPort
 
 TelemetryProtocol = TelemetryPort
 
@@ -45,16 +45,3 @@ class DecisionLoggerProtocol(Protocol):
     ) -> dict[str, Any]:
         """Log architectural decision record."""
         ...
-
-
-@runtime_checkable
-class ToolHandlerProtocol(Protocol):
-    """Protocol for discrete MCP tool execution handlers (SOLID: SRP & OCP)."""
-
-    def execute(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """Execute discrete tool with provided payload."""
-        ...
-
-
-# Strangler-Fig re-export: canonical Ring 2 port lives in alos.application.ports.outbound.
-MCPGatewayProtocol = MCPGatewayPort
