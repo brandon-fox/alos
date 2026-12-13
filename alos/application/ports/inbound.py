@@ -18,16 +18,6 @@ class AssembleContextHandler(Protocol):
 
 
 @runtime_checkable
-class PlanActionHandler(Protocol):
-    """Inbound command port generating a candidate BaseAction draft."""
-
-    def execute(
-        self, user_query: str, context: _Ctx | None = None, critique_feedback: str | None = None
-    ) -> _Act:
-        """Formulate candidate draft action."""
-
-
-@runtime_checkable
 class EvaluateActionHandler(Protocol):
     """Inbound command port validating actions against Safety Matrix and logging decisions."""
 

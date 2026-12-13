@@ -159,27 +159,3 @@ sequenceDiagram
 ```
 
 A note is queued again only when its content changes or its last job did not finish `ok`.
-
-## 7. Planner (brain dual loop)
-
-`DualLoopOrchestrator.run` (`alos/application/use_cases/dual_loop_orchestrator.py`), reached from
-`alos ask` through `ALOSStateGraph.run` (`alos/core/graph.py`).
-
-```mermaid
-flowchart TD
-    q(["alos ask query"]) --> ctx["AssembleContextUseCase<br/>vault profile, preferences,<br/>corrections, BM25 docs"]
-    ctx --> draft["PlanActionUseCase.execute"]
-    draft --> llm{"llm wired?"}
-    llm -- "yes: BootstrapContainer only,<br/>mock mode off" --> chat["Ollama chat with JSON schema"]
-    chat -- "valid action" --> evalr
-    chat -- "error or invalid" --> kw
-    llm -- "no: alos ask today" --> kw["keyword rule registry<br/>hardcoded drafts"]
-    kw --> evalr["EvaluateActionUseCase<br/>risk LOW / MEDIUM / HIGH,<br/>preference and correction rules,<br/>decision log"]
-    evalr --> valid{"valid?"}
-    valid -- "no, attempts < 5" --> crit["feed critique back"] --> draft
-    valid -- "no, 5 attempts" --> failed(["FAILED"])
-    valid -- yes --> appr{"requires approval<br/>(HIGH risk)?"}
-    appr -- "yes, gate absent or declines" --> pending(["PENDING_APPROVAL"])
-    appr -- "no, or approved" --> mcp["MCPGateway.execute_tool<br/>mock unless configured"]
-    mcp --> ok(["SUCCESS"])
-```
