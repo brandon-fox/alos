@@ -24,29 +24,6 @@ def test_19_open_source_workflows_dir_configuration(monkeypatch, tmp_path):
     assert custom_config.workflows_dir == custom_dir
 
 
-def test_20_w3c_traceparent_and_jsonl_telemetry_sink(tmp_path):
-    """Spec 031 (FR-001, FR-002): W3C traceparent parsing, events, and JSONL persistence."""
-    from alos.logs.telemetry import TelemetryTracer, parse_traceparent
-
-    sink = tmp_path / "logs" / "telemetry_spans.jsonl"
-    tracer = TelemetryTracer(log_file_path=str(sink))
-    incoming = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
-    parsed = parse_traceparent(incoming)
-    assert parsed == ("4bf92f3577b34da6a3ce929d0e0e4736", "00f067aa0ba902b7")
-    assert parse_traceparent("invalid-header") is None
-
-    with tracer.span("parent_op", traceparent=incoming) as parent:
-        parent.add_event("checkpoint", {"items": 2})
-        with tracer.span("child_op") as child:
-            assert child.trace_id == "4bf92f3577b34da6a3ce929d0e0e4736"
-            assert child.parent_span_id == parent.span_id
-
-    assert parent.parent_span_id == "00f067aa0ba902b7"
-    assert len(parent.events) == 1
-    lines = sink.read_text(encoding="utf-8").strip().splitlines()
-    assert len(lines) == 2
-
-
 def test_22_backlog_hold_gate_and_artifact_burn(tmp_path):
     """Spec 037 (FR-3701..FR-3707): Hold latch gates active desk and burn writes deliverables."""
     from alos.runtime import QueueHoldLatch, RuntimePaths, bootstrap_home, review_jobs

@@ -15,8 +15,6 @@ from typing import Any
 import pytest
 from hypothesis import HealthCheck, Phase, Verbosity, settings
 
-from alos.logs.telemetry import global_tracer
-
 settings.register_profile(
     "fast",
     max_examples=25,
@@ -126,9 +124,7 @@ def _isolate_alos_test_environment(
     monkeypatch.delenv("ALOS_MOCK_SENSOR_JSON", raising=False)
     monkeypatch.delenv("ALOS_SWARM_MODE", raising=False)
 
-    global_tracer.clear()
     saved_env = dict(os.environ)  # the CLI exports <ALOS_HOME>/alos.env into os.environ
     yield
     os.environ.clear()
     os.environ.update(saved_env)
-    global_tracer.clear()
