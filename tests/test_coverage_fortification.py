@@ -11,9 +11,7 @@ import pytest
 
 from alos.core.config import ALOSConfig
 from alos.core.context_assembler import ContextAssembler, ContextPayload
-from alos.core.evaluator import RiskClassifier, RiskLevel
 from alos.logs.telemetry import TelemetryTracer, global_tracer
-from alos.schemas.actions import EmailDraft, WebSearchQuery
 
 
 def test_telemetry_tracer_span_lifecycle() -> None:
@@ -68,16 +66,6 @@ def test_alos_config_to_dict() -> None:
     cfg_dict = config.to_dict()
     assert isinstance(cfg_dict, dict)
     assert cfg_dict["mock_mode"] is True
-
-
-def test_risk_classifier_fail_safe_defaults() -> None:
-    """Test RiskClassifier fail-safe defaults for unknown actions."""
-    classifier = RiskClassifier()
-    search_action = WebSearchQuery(query="test", description="search")
-    assert classifier.classify(search_action) == RiskLevel.LOW
-
-    email_action = EmailDraft(to_email="test@example.com", subject="Sub", body="Body")
-    assert classifier.classify(email_action) == RiskLevel.HIGH
 
 
 def test_context_assembler_empty_vault(tmp_path: Path) -> None:

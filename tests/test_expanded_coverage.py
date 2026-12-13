@@ -294,19 +294,8 @@ def test_spinner_and_dispatcher_unit_helpers(
     assert json.dumps(res)
 
 
-def test_evaluator_approval_flag_and_dispatcher_error_paths(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """FR-010/FR-013: Assert requires_approval boundary, dispatcher errors & spinner OOM."""
-    from alos.core.evaluator import EvaluatorNode, RiskLevel
-    from alos.schemas.actions import EmailDraft, WebSearchQuery
-
-    ev = EvaluatorNode(context=None)
-    low_res = ev.evaluate_action(WebSearchQuery(query="weather"))
-    assert low_res.risk_level == RiskLevel.LOW and low_res.requires_approval is False
-    high_res = ev.evaluate_action(EmailDraft(to_email="user@example.com", subject="s", body="b"))
-    assert high_res.risk_level == RiskLevel.HIGH and high_res.requires_approval is True
-
+def test_dispatcher_error_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """FR-013: dispatcher errors and spinner OOM."""
     # Dispatcher busy gate & missing manifest error
     missing_dir = tmp_path / "missing_run"
     missing_dir.mkdir()

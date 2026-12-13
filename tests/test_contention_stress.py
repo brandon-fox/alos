@@ -19,9 +19,9 @@ from typing import Any
 import pytest
 from sqlalchemy import select
 
-from alos.core.evaluator import RiskLevel
 from alos.db.models import ComputeQueueJobModel
 from alos.db.session import DatabaseManager
+from alos.domain.models.evaluation import RiskLevel
 from alos.logs.decision_log import DecisionLogger
 from alos.logs.system_audit import SystemAuditLogger
 from alos.logs.telemetry import TelemetryTracer

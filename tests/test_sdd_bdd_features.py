@@ -38,78 +38,6 @@ def test_01_context_synthesis_from_vault(tmp_path):
     assert context.profile["User"] == "Alex"
 
 
-def test_02_dual_loop_reasoning_evaluator_rejection(tmp_path):
-    """BDD Scenario: Planner generates an invalid plan that violates user preferences"""
-    from alos.core.context_assembler import ContextPayload
-    from alos.core.evaluator import EvaluatorNode
-    from alos.schemas.actions import GoogleCalendarEvent
-
-    context = ContextPayload(
-        profile={"User": "Alex"},
-        preferences=["No meetings scheduled after 5:00 PM"],
-        corrections=[],
-    )
-
-    evaluator = EvaluatorNode(context=context)
-    invalid_event = GoogleCalendarEvent(
-        title="Team Sync",
-        start_time="2026-08-01T17:30:00",  # 5:30 PM violates preference
-        end_time="2026-08-01T18:00:00",
-    )
-
-    evaluation = evaluator.evaluate_action(action=invalid_event)
-
-    assert evaluation.valid is False
-    assert "Violates preference: No meetings scheduled after 5:00 PM" in evaluation.critique
-
-
-def test_02_dual_loop_reasoning_evaluator_approval(tmp_path):
-    """BDD Scenario: Planner generates a valid plan that complies with preferences"""
-    from alos.core.context_assembler import ContextPayload
-    from alos.core.evaluator import EvaluatorNode
-    from alos.schemas.actions import GoogleCalendarEvent
-
-    context = ContextPayload(
-        profile={"User": "Alex"},
-        preferences=["No meetings scheduled after 5:00 PM"],
-        corrections=[],
-    )
-
-    evaluator = EvaluatorNode(context=context)
-    valid_event = GoogleCalendarEvent(
-        title="Team Sync",
-        start_time="2026-08-01T14:00:00",  # 2:00 PM valid
-        end_time="2026-08-01T15:00:00",
-    )
-
-    evaluation = evaluator.evaluate_action(action=valid_event)
-
-    assert evaluation.valid is True
-    assert evaluation.critique == "VALID"
-
-
-def test_03_safety_matrix_risk_classification():
-    """BDD Scenarios: Risk tier categorization (Low, Medium, High)"""
-    from alos.core.evaluator import EvaluatorNode, RiskLevel
-    from alos.schemas.actions import EmailDraft, TodoistTaskCreate, WebSearchQuery
-
-    evaluator = EvaluatorNode(context=None)
-
-    # Low risk
-    low_action = WebSearchQuery(query="top rated driveway contractors")
-    assert evaluator.classify_risk(low_action) == RiskLevel.LOW
-
-    # Medium risk
-    med_action = TodoistTaskCreate(title="Buy driveway sealant", due_date="2026-08-05")
-    assert evaluator.classify_risk(med_action) == RiskLevel.MEDIUM
-
-    # High risk
-    high_action = EmailDraft(
-        to_email="contractor@example.com", subject="Quote request", body="Please pave driveway"
-    )
-    assert evaluator.classify_risk(high_action) == RiskLevel.HIGH
-
-
 def test_04_mcp_gateway_todoist_and_google():
     """BDD Scenario: Create Todoist task and query Google Calendar via MCP Gateway"""
     from alos.integrations.mcp_gateway import MCPGateway
@@ -155,7 +83,7 @@ def test_07_decision_log_entry_structure(tmp_path):
     """TDD — RED phase: DecisionLogger must write all 12 required ADR fields.
     Spec: specs/010-audit-and-decision-log/spec.md — FR-005, FR-006, SC-001, SC-003
     """
-    from alos.core.evaluator import RiskLevel
+    from alos.domain.models.evaluation import RiskLevel
     from alos.logs.decision_log import DecisionLogger
     from alos.schemas.actions import GoogleCalendarEvent
 
