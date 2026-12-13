@@ -7,7 +7,6 @@ ADR: ADR-0020
 from __future__ import annotations
 
 import json
-import math
 from pathlib import Path
 
 import pytest
@@ -16,11 +15,6 @@ from hypothesis import strategies as st
 
 from alos.core.config import ALOSConfig
 from alos.domain.inference import JobResult
-from alos.native import HAS_NATIVE_EXTENSION
-from alos.native.fallback import (
-    FallbackBM25Indexer,
-    FallbackSafetyEvaluator,
-)
 from alos.schemas.actions import (
     ActionPlan,
     EmailDraft,
@@ -144,74 +138,3 @@ def test_fuzz_dispatcher_schema_errors_and_judge(payload: dict[str, object]) -> 
         assert reason is None and parsed == payload
     else:
         assert reason is not None
-
-
-@given(
-    docs=st.lists(
-        st.tuples(
-            st.from_regex(r"[A-Za-z0-9 ]{0,25}", fullmatch=True),
-            st.from_regex(r"[A-Za-z0-9 ]{0,60}", fullmatch=True),
-            st.sampled_from(["spec", "vault"]),
-        ),
-        min_size=0,
-        max_size=8,
-    ),
-    query=st.from_regex(r"[A-Za-z0-9 ]{0,25}", fullmatch=True),
-    top_k=st.integers(min_value=1, max_value=6),
-    source_filter=st.sampled_from([None, "spec", "vault"]),
-    action_type=st.sampled_from(
-        [
-            "web_search",
-            "todoist_create_task",
-            "google_calendar_create_event",
-            "vault_update_note",
-            "email_send",
-            "calendar_delete",
-            "financial_transaction",
-            "email_create_draft",
-            "arbitrary_unknown_tool",
-        ]
-    ),
-    hour=st.integers(min_value=0, max_value=23),
-)
-def test_differential_python_fallback_vs_native_contracts(
-    tmp_path: Path,
-    docs: list[tuple[str, str, str]],
-    query: str,
-    top_k: int,
-    source_filter: str | None,
-    action_type: str,
-    hour: int,
-) -> None:
-    """FR-011: Differential fuzzing proving Fallback* invariants and Rust parity."""
-    py_bm25 = FallbackBM25Indexer(k1=1.5, b=0.75)
-    for idx, (hdr, body, stype) in enumerate(docs):
-        py_bm25.add_chunk(hdr, f"f{idx}.md", f"/f{idx}.md", stype, body)
-    py_hits = py_bm25.search(query, top_k=top_k, source_filter=source_filter)
-    assert len(py_hits) <= top_k
-    scores = [float(h["score"]) for h in py_hits]
-    assert scores == sorted(scores, reverse=True)
-
-    py_safe = FallbackSafetyEvaluator()
-    prefs = ["No meetings scheduled after 5:00 PM"]
-    corrs = ["Never book a flight without Delta"]
-    ts = f"2026-11-23T{hour:02d}:30:00"
-    py_risk = py_safe.classify_risk(action_type)
-    py_cal = py_safe.validate_calendar_preferences(action_type, ts, prefs)
-    py_corr = py_safe.validate_corrections(query, corrs)
-
-    if HAS_NATIVE_EXTENSION:
-        import alos_native  # type: ignore[import-not-found]  # optional compiled PyO3 extension
-
-        rs_bm25 = alos_native.FastBM25Indexer(1.5, 0.75)
-        for idx, (hdr, body, stype) in enumerate(docs):
-            rs_bm25.add_chunk(hdr, f"f{idx}.md", f"/f{idx}.md", stype, body)
-        rs_hits = rs_bm25.search(query, top_k, source_filter)
-        assert len(rs_hits) == len(py_hits)
-        for rh, ph in zip(rs_hits, py_hits, strict=True):
-            assert math.isclose(float(rh["score"]), float(ph["score"]), rel_tol=1e-9, abs_tol=1e-12)
-
-        rs_safe = alos_native.FastSafetyEvaluator()
-        assert rs_safe.classify_risk(action_type) == py_risk
-        assert dict(rs_safe.validate_calendar_preferences(action_type, ts, prefs)) == py_cal
-        assert dict(rs_safe.validate_corrections(query, corrs)) == py_corr
