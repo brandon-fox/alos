@@ -15,8 +15,8 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from alos.core.config import ALOSConfig
-from alos.core.evaluator import RiskLevel
 from alos.domain.inference import JobResult
+from alos.domain.models.evaluation import RiskLevel
 from alos.logs.decision_log import DecisionLogger
 from alos.logs.system_audit import SystemAuditLogger
 from alos.memory.obsidian_graph import ObsidianGraphEngine
