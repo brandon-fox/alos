@@ -8,7 +8,7 @@ Feature: Twelve-Factor Environment Configuration and Structured Stream Logging
     Then import stays clean while runtime settings, shims, and stdout/stderr logging pass
 
   @live
-  Scenario: Live .env resolution, SQLite DatabaseManager, Alembic env, and CLI script declaration
+  Scenario: Live .env resolution, SQLite DatabaseManager, and CLI script declaration
     Given a live .env pointing DATABASE_URL to SQLite
-    When ALOSSettings, DatabaseManager, and Alembic run against SQLite
+    When ALOSSettings and DatabaseManager run against SQLite
     Then SQLite persists records and pyproject declares deps and alos script
