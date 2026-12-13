@@ -13,7 +13,6 @@ from pydantic import BaseModel, ValidationError
 
 from alos.domain.models import speckit, telemetry
 from alos.domain.models.audit import AuditEvent, DecisionRecord
-from alos.domain.models.crew import CrewAgentSpec, CrewTaskSpec
 from alos.domain.models.evaluation import EvaluationResult, RiskLevel
 from alos.domain.models.workflow import N8nExecutionResponse
 
@@ -79,14 +78,6 @@ def test_workflow_speckit_and_crew_models_frozen() -> None:
     assert archive.state_at_archive is speckit.LifecycleState.ARCHIVED
     _assert_rejected_attr(lifecycle, "current_state", speckit.LifecycleState.APPROVED)
     _assert_rejected_attr(archive, "feature_name", "other")
-
-    agent = CrewAgentSpec(role="Architect", goal="Design", backstory="Experienced")
-    task = CrewTaskSpec(description="Plan", expected_output="Markdown", agent="Architect")
-    assert task.agent == "Architect"
-    _assert_rejected_attr(agent, "role", "Other")
-    _assert_invalid_payload(
-        CrewTaskSpec, {"description": "P", "expected_output": "M", "agent": "A", "x": 1}
-    )
 
 
 def test_telemetry_models_and_w3c_span_assignment_validation() -> None:

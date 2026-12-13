@@ -34,7 +34,6 @@ dependencies = [
     "apscheduler>=3.10.0",
     "langgraph>=1.2.11",
     "langchain-core>=1.5.5",
-    "crewai>=0.80.0",
 ]
 
 [project.scripts]
@@ -160,6 +159,8 @@ exclude_dirs = ["tests", ".venv"]
 skips = ["B101"]
 
 [tool.uv]
+# The OTel sink (spec 042) used to arrive through crewai; keep it installed until tracing is cut.
+default-groups = ["dev", "trace"]
 override-dependencies = [
     "json-repair>=0.60.1",
     "chromadb>=1.5.0",
