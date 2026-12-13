@@ -8,9 +8,7 @@ from typing import Any, Protocol, runtime_checkable
 import alos.domain.models.audit as aud
 import alos.domain.models.speckit as spk
 from alos.domain.inference import ModelCall as _Call
-from alos.domain.models.actions import BaseAction as _Act
 from alos.domain.models.chat import ChatReply as _Reply
-from alos.domain.models.evaluation import EvaluationResult as _Eval
 
 _Map = dict[str, Any]
 _Lbl = dict[str, str] | None
@@ -81,22 +79,6 @@ class DecisionLoggerPort(Protocol):
 
     def log_decision_record(self, record: aud.DecisionRecord) -> _Map:
         """Persist an immutable DecisionRecord and return serialized record data."""
-
-
-@runtime_checkable
-class MCPGatewayPort(Protocol):
-    """Driven port dispatching named external tool calls."""
-
-    def execute_tool(self, tool_name: str, payload: _Map) -> _Map:
-        """Execute a named tool with payload and return structured response."""
-
-
-@runtime_checkable
-class HumanApprovalGatePort(Protocol):
-    """Driven port gating HIGH-risk actions on explicit human confirmation (FR-3609)."""
-
-    def request_approval(self, action: _Act, evaluation: _Eval, *, trigger: str = "") -> bool:
-        """Return True if a human operator approves executing the HIGH-risk action."""
 
 
 @runtime_checkable

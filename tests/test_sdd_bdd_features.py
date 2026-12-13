@@ -5,28 +5,10 @@ import json
 #   test_01  → specs/006-context-synthesis/spec.md
 #   test_02  → specs/007-dual-loop-reasoning/spec.md
 #   test_03  → specs/008-safety-matrix/spec.md
-#   test_04  → specs/009-mcp-integrations/spec.md
 #   test_05  → specs/010-audit-and-decision-log/spec.md (SystemAuditLogger)
 #   test_06  → specs/007-dual-loop-reasoning/spec.md (end-to-end)
 #   test_07  → specs/010-audit-and-decision-log/spec.md (DecisionLogger entry structure)
 #   test_08  → specs/010-audit-and-decision-log/spec.md (alternatives_considered on rejection)
-
-
-def test_04_mcp_gateway_todoist_and_google():
-    """BDD Scenario: Create Todoist task and query Google Calendar via MCP Gateway"""
-    from alos.integrations.mcp_gateway import MCPGateway
-    from alos.schemas.actions import TodoistTaskCreate
-
-    gateway = MCPGateway(mock_mode=True)
-    task_payload = TodoistTaskCreate(title="Schedule quarterly review", due_date="2026-08-05")
-
-    response = gateway.execute_tool("todoist_create_task", task_payload.model_dump())
-    assert response["status"] == "SUCCESS"
-    assert response["task_id"] is not None
-
-    calendar_response = gateway.execute_tool("google_calendar_list_events", {"date": "2026-08-01"})
-    assert calendar_response["status"] == "SUCCESS"
-    assert isinstance(calendar_response["events"], list)
 
 
 def test_05_audit_logging_append_only(tmp_path):
