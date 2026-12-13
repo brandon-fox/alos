@@ -31,6 +31,7 @@
 * [0025 - Adopt Multi-Repo Backlog Harvester Active-Use Hold Latch and Artifact Burn Executor](0025-adopt-multi-repo-backlog-harvester-active-use-hold-latch-and-artifact-burn-executor.md)
 * [0026 - Consolidate CI Workflows into Cached Groups Behind Unified Merge Gate and Declarative Rulesets](0026-consolidate-ci-workflows-into-cached-groups-behind-unified-merge-gate-and-declarative-rulesets.md)
 * [0027 - Adopt Release Please Maturin Sccache and GitHub OIDC SLSA Provenance Over Custom Release Scripts](0027-adopt-release-please-maturin-sccache-and-github-oidc-slsa-provenance-over-custom-release-scripts.md)
+* [0028 - Converge on OpenClaw as agent layer and trim ALOS to the idle-gated queue](0028-converge-on-openclaw-as-agent-layer-and-trim-alos-to-the-idle-gated-queue.md)
 
 ## Rejected Records
 
