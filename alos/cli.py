@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-import time
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -90,61 +89,6 @@ def _extract_governor_delegation(raw_args: list[str]) -> list[str] | None:
     return None
 
 
-def _register_observability_parser(subparsers: Any, config: ALOSConfig) -> None:
-    obs_parser = subparsers.add_parser(
-        "observability", help="Runtime health, metrics, traces, and HTTP server commands"
-    )
-    obs_sub = obs_parser.add_subparsers(dest="obs_action")
-    obs_sub.add_parser("health", help="Evaluate runtime health and SLO probes")
-    metrics_p = obs_sub.add_parser("metrics", help="Export runtime metrics")
-    metrics_p.add_argument("--format", choices=["prometheus", "json"], default="prometheus")
-    traces_p = obs_sub.add_parser("traces", help="Inspect recent telemetry spans")
-    traces_p.add_argument("--limit", type=int, default=50)
-    serve_p = obs_sub.add_parser("serve", help="Run loopback observability HTTP server")
-    serve_p.add_argument("--host", default=config.observability_host)
-    serve_p.add_argument("--port", type=int, default=config.observability_port)
-    serve_p.add_argument("--duration", type=float, default=0.0)
-
-
-def _handle_observability(args: argparse.Namespace, config: ALOSConfig) -> None:
-    from alos.logs.monitor import ObservabilityServer, RuntimeMonitor
-    from alos.logs.telemetry import global_tracer
-
-    monitor = RuntimeMonitor(config=config, tracer=global_tracer)
-    if args.obs_action == "health":
-        report = monitor.check_health()
-        print(report.model_dump_json(indent=2))
-        sys.exit(1 if report.status == "UNHEALTHY" else 0)
-    if args.obs_action == "metrics":
-        monitor.collect_runtime_stats()
-        out = (
-            json.dumps(global_tracer.snapshot(), indent=2)
-            if args.format == "json"
-            else global_tracer.render_prometheus()
-        )
-        print(out)
-        sys.exit(0)
-    if args.obs_action == "traces":
-        spans = [s.model_dump() for s in global_tracer.get_spans(limit=args.limit)]
-        print(json.dumps(spans, indent=2))
-        sys.exit(0)
-    if args.obs_action == "serve":
-        srv = ObservabilityServer(
-            monitor=monitor, tracer=global_tracer, host=args.host, port=args.port
-        )
-        host, port = srv.start()
-        print(json.dumps({"status": "SERVING", "url": f"http://{host}:{port}"}))
-        try:
-            time.sleep(args.duration if args.duration > 0 else 86400.0)
-        except KeyboardInterrupt:
-            pass
-        finally:
-            srv.stop()
-        sys.exit(0)
-    print("Error: specify observability action {health,metrics,traces,serve}.", file=sys.stderr)
-    sys.exit(1)
-
-
 def _build_main_parser(config: ALOSConfig) -> argparse.ArgumentParser:
     epilog = (
         "Runtime & Compute Governor commands (accept --home PATH, --db-url URL, --mock):\n"
@@ -185,7 +129,6 @@ def _build_main_parser(config: ALOSConfig) -> argparse.ArgumentParser:
 
     from alos.adapters.inbound.cli import register_inbound_subcommands
 
-    _register_observability_parser(subparsers, config)
     register_inbound_subcommands(subparsers)
 
     return parser
@@ -226,9 +169,6 @@ def main(argv: list[str] | None = None) -> None:
             _handle_speckit_lifecycle(args)
         elif args.speckit_action == "archive":
             _handle_speckit_archive(args)
-
-    if args.subcommand == "observability":
-        _handle_observability(args, config)
 
     _print_banner()
     sys.exit(0)

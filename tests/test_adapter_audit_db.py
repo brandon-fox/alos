@@ -35,7 +35,6 @@ def test_jsonl_restart_and_telemetry(tmp_path: Path, caplog: pytest.LogCaptureFi
     tr.observe_histogram("h1", tr.set_gauge("g1", tr.inc_counter("c1")))
     assert (r6["decision_id"], r7["decision_id"], e1["span_id"]) == ("D-006", "D-007", sp.span_id)
     assert "D-006" in caplog.text and "# TYPE h1 histogram" in tr.render_prometheus()
-    assert logs.RuntimeMonitor(tracer=tr, vault_dir=str(tmp_path)).check_health().status
 
 
 @pytest.mark.live

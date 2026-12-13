@@ -1,4 +1,4 @@
-"""Logging, audit trail, decision provenance, and runtime observability package.
+"""Logging, audit trail, and decision provenance package.
 
 Exports resolve lazily (PEP 562). ``decision_log`` and ``system_audit`` import the audit
 adapters, which import ``alos.logs.telemetry``; eager imports here made that a cycle on a
@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from alos.logs.decision_log import DecisionLogger
-    from alos.logs.monitor import HealthReport, ObservabilityServer, RuntimeMonitor
     from alos.logs.system_audit import SystemAuditLogger
     from alos.logs.telemetry import (
         HistogramSummary,
@@ -26,9 +25,6 @@ if TYPE_CHECKING:
 
 _EXPORTS: dict[str, str] = {
     "DecisionLogger": "alos.logs.decision_log",
-    "HealthReport": "alos.logs.monitor",
-    "ObservabilityServer": "alos.logs.monitor",
-    "RuntimeMonitor": "alos.logs.monitor",
     "SystemAuditLogger": "alos.logs.system_audit",
     "HistogramSummary": "alos.logs.telemetry",
     "SpanContext": "alos.logs.telemetry",
@@ -41,10 +37,7 @@ _EXPORTS: dict[str, str] = {
 
 __all__ = [
     "DecisionLogger",
-    "HealthReport",
     "HistogramSummary",
-    "ObservabilityServer",
-    "RuntimeMonitor",
     "SpanContext",
     "SystemAuditLogger",
     "TelemetryMetric",
