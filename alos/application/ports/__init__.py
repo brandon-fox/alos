@@ -8,4 +8,3 @@ from alos.application.ports.outbound import HumanApprovalGatePort as HumanApprov
 from alos.application.ports.outbound import MCPGatewayPort as MCPGatewayPort
 from alos.application.ports.outbound import SpecKitRepositoryPort as SpecKitRepositoryPort
 from alos.application.ports.outbound import TelemetryPort as TelemetryPort
-from alos.application.ports.outbound import WorkflowOrchestratorPort as WorkflowOrchestratorPort

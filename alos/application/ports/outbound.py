@@ -7,7 +7,6 @@ from typing import Any, Protocol, runtime_checkable
 
 import alos.domain.models.audit as aud
 import alos.domain.models.speckit as spk
-import alos.domain.models.workflow as wf
 from alos.domain.inference import ModelCall as _Call
 from alos.domain.models.actions import BaseAction as _Act
 from alos.domain.models.chat import ChatReply as _Reply
@@ -98,14 +97,6 @@ class HumanApprovalGatePort(Protocol):
 
     def request_approval(self, action: _Act, evaluation: _Eval, *, trigger: str = "") -> bool:
         """Return True if a human operator approves executing the HIGH-risk action."""
-
-
-@runtime_checkable
-class WorkflowOrchestratorPort(Protocol):
-    """Driven port for n8n or external workflow webhook orchestration."""
-
-    def trigger_workflow(self, payload: _Map) -> wf.N8nExecutionResponse:
-        """Trigger workflow orchestration and return typed N8nExecutionResponse."""
 
 
 @runtime_checkable
