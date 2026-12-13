@@ -304,6 +304,11 @@ class SingleInstanceLock:
 class HealthHeartbeat:
     """Writes atomic ``run/health.json`` snapshots for container healthchecks and monitors."""
 
+    # Windows refuses a rename onto a file another thread is renaming onto
+    # (WinError 5), so writers in one process take turns; the retry below
+    # still covers a second process writing the same file.
+    _replace_lock = threading.Lock()
+
     def __init__(self, health_path: Path) -> None:
         self.health_path = health_path
 
@@ -324,7 +329,8 @@ class HealthHeartbeat:
         try:
             for attempt in range(4):
                 try:
-                    tmp.replace(self.health_path)
+                    with HealthHeartbeat._replace_lock:
+                        tmp.replace(self.health_path)
                     break
                 except PermissionError:
                     if attempt == 3:
