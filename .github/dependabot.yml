@@ -22,25 +22,6 @@ updates:
         versions: [">=9.2.0"]
     open-pull-requests-limit: 5
 
-  # Rust native extension dependencies (crates/alos_native)
-  - package-ecosystem: "cargo"
-    directory: "/crates/alos_native"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    labels:
-      - "dependencies"
-      - "rust"
-      - "automated"
-    commit-message:
-      prefix: "chore(deps)"
-    groups:
-      rust-minor-and-patch:
-        update-types:
-          - "minor"
-          - "patch"
-    open-pull-requests-limit: 3
-
   # GitHub Actions 40-char SHA updates (grouped so 1 weekly PR updates all actions together)
   - package-ecosystem: "github-actions"
     directory: "/"

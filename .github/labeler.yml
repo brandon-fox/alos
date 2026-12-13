@@ -18,10 +18,6 @@ integrations:
   - changed-files:
       - any-glob-to-any-file: ['alos/integrations/**', 'alos/adapters/outbound/integrations/**']
 
-rust:
-  - changed-files:
-      - any-glob-to-any-file: ['crates/**', 'deny.toml']
-
 testing:
   - changed-files:
       - any-glob-to-any-file: ['tests/**', 'features/**']

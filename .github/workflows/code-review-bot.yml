@@ -4,7 +4,6 @@ on:
   pull_request:
     paths:
       - 'alos/**'
-      - 'crates/**'
       - 'tests/**'
       - '.github/workflows/code-review-bot.yml'
 
