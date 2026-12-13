@@ -217,121 +217,6 @@ def _append_generation_trace(paths: RuntimePaths, job: LeasedJob, result: dict[s
         handle.write(json.dumps(record) + "\n")
 
 
-def _run_build_job(
-    paths: RuntimePaths,
-    job: LeasedJob,
-    traced: Callable[[LeasedJob, Ollama, threading.Event], dict[str, Any]],
-    client: Ollama,
-    cancel_event: threading.Event,
-) -> dict[str, Any]:
-    """Run a ``build`` item through the attempt loop (spec 039 FR-3901)."""
-    from dataclasses import replace
-
-    from alos.swarm.build import baseline, leak
-    from alos.swarm.build.executor import run_build
-    from alos.swarm.queue import PreemptedExecutionError
-
-    if cancel_event.is_set():
-        raise PreemptedExecutionError("cancelled before the build started", job.checkpoint_ns)
-    if os.environ.get("ALOS_BUILD_UNSANDBOXED") != "1":
-        raise RuntimeError(
-            "build jobs run tests on the host until the sandbox runner lands "
-            "(spec 039 PR-5); set ALOS_BUILD_UNSANDBOXED=1 to allow that"
-        )
-    repo = Path(str(job.payload.get("local_repo_path") or "")).expanduser()
-    if not (repo / ".git").exists():
-        raise RuntimeError("build job needs local_repo_path pointing at a git repository")
-    used: list[str] = []
-
-    def model(prompt: str) -> str:
-        shot = replace(
-            job,
-            payload={**job.payload, "prompt": prompt, "max_tokens": 2200, "timeout_s": 300.0},
-        )
-        res = traced(shot, client, cancel_event)
-        used.append(str(res.get("model", "")))
-        return str(res["response"])
-
-    item = {
-        "id": job.job_id,
-        "title": job.payload.get("title") or job.job_id,
-        "acceptance": job.payload.get("acceptance", ""),
-        "files": job.payload.get("files", []),
-    }
-    command = job.payload.get("test_command") or baseline.DEFAULT_TEST_COMMAND
-    publishing = os.environ.get("ALOS_BUILD_PUBLISH") == "1"
-    base = _fetch_publish_base(repo) if publishing else "HEAD"
-    terms = leak.load_terms(paths.root / "config" / "leak_terms.txt")
-    outcome = run_build(
-        item,
-        repo,
-        paths.root / "worktrees" / "build",
-        model,
-        test_command=list(command),
-        attempts=int(job.payload["attempts"]) if "attempts" in job.payload else None,
-        leak_terms=terms,
-        model_name=str(job.payload.get("model") or job.model_tier),
-        record_dir=paths.results_dir / _safe_slug(job.repo_slug) / _safe_slug(job.job_id),
-        classify=model,
-        candidates=int(job.payload["candidates"]) if "candidates" in job.payload else None,
-        base=base,
-    )
-    out = {**outcome.to_json(), "model": used[-1] if used else job.model_tier}
-    if publishing and outcome.status == "passed":
-        item["kind"] = job.payload.get("kind", "fix")
-        item["source_ref"] = job.payload.get("source_ref", "")
-        try:
-            out.update(_publish_build(job, item, out, Path(outcome.worktree), terms))
-        except RuntimeError:
-            # The retry rebuilds in the same attempt folders, so the kept one must go.
-            _, head = baseline.git(Path(outcome.worktree), "rev-parse", "--abbrev-ref", "HEAD")
-            baseline.remove_worktree(repo, Path(outcome.worktree), head.strip())
-            raise
-    return out
-
-
-def _fetch_publish_base(repo: Path) -> str:
-    """Attempts start from ``origin/main`` when they will be published (spec 039 FR-3902)."""
-    from alos.swarm.build import baseline
-
-    code, out = baseline.git(repo, "fetch", "--quiet", "origin", "main", timeout=120.0)
-    if code != 0:
-        raise RuntimeError(f"could not fetch origin main to base the build on: {out[-300:]}")
-    return "origin/main"
-
-
-def _publish_build(
-    job: LeasedJob, item: dict[str, Any], build: dict[str, Any], worktree: Path, terms: list[str]
-) -> dict[str, Any]:
-    """Classify the passing diff and open its PR (spec 039 FR-3908, FR-3909, FR-3910).
-
-    Every loop PR is held with ``do-not-merge`` unless ``ALOS_BUILD_AUTOMERGE=1``, because
-    the post-merge watch and revert (User Story 4) are not built yet.
-    """
-    from alos.swarm.build import publish, risk
-
-    auto_merge = os.environ.get("ALOS_BUILD_AUTOMERGE") == "1"
-    tier = risk.classify(str(build["diff"]), auto_merge=auto_merge)
-    pub = publish.publish(
-        item, build, worktree, github_client(), job.repo_slug, tier, leak_terms=terms
-    )
-    if pub.status != "opened":
-        # Not a finished job: the queue re-queues it, then escalates at max_attempts.
-        raise RuntimeError(f"build passed but was not published: {pub.status}: {pub.reason}")
-    return {
-        "risk": {"tier": tier.tier, "paths": list(tier.paths), "labels": list(tier.labels)},
-        "publish": pub.to_json(),
-        "escalate": tier.escalate,
-    }
-
-
-def github_client() -> Any:
-    """The GitHub client used to publish; tests replace it with a fake."""
-    from alos.swarm.build.publish import GhCli
-
-    return GhCli()
-
-
 def build_burn_executor(
     paths: RuntimePaths, mock_mode: bool = False
 ) -> Callable[[LeasedJob, Ollama, threading.Event], dict[str, Any]]:
@@ -357,8 +242,11 @@ def build_burn_executor(
         return result
 
     def _executor(job: LeasedJob, client: Ollama, cancel_event: threading.Event) -> dict[str, Any]:
-        if job.workflow_type == "build" and not mock_mode:
-            return _run_build_job(paths, job, _traced, client, cancel_event)
+        if job.workflow_type == "build":
+            raise RuntimeError(
+                "build jobs were removed with the spec 039 executor (spec 043 FR-4302); "
+                "route them to an agent runner instead"
+            )
         is_burn = job.workflow_type in BURN_WORKFLOWS or bool(job.payload.get("write_artifact"))
         if not is_burn:
             if mock_mode:

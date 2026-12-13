@@ -93,10 +93,8 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    job(["LeasedJob"]) --> isbuild{"workflow_type == build<br/>and not mock?"}
-    isbuild -- yes --> gate{"ALOS_BUILD_UNSANDBOXED=1<br/>and local_repo_path is a git repo?"}
-    gate -- no --> err["raise: job fails"]
-    gate -- yes --> rb["run_build, see flow 5"]
+    job(["LeasedJob"]) --> isbuild{"workflow_type == build?"}
+    isbuild -- yes --> err["raise: job fails<br/>build executor removed, spec 043"]
     isbuild -- no --> isburn{"burn workflow?<br/>spec_audit, issue_plan, task_patch,<br/>test_draft, review_fix, or write_artifact"}
     isburn -- no --> plain["default_prompt_executor<br/>one Ollama generate, traced"]
     isburn -- yes --> compose["_compose_burn_prompt<br/>workflow instructions + payload"]
@@ -106,45 +104,9 @@ flowchart TD
     wt --> sb["_maybe_verify_in_sandbox<br/>test_draft only, if asked:<br/>run in Docker sandbox"]
     sb --> out(["result_json"])
     plain --> out
-    rb --> out
 ```
 
-## 5. Build executor (self-correcting code change)
-
-`run_build` (`alos/swarm/build/executor.py`), spec 039. One item becomes up to N attempts, each in
-a fresh git worktree; each attempt may draw several candidate diffs. Publishing a passing diff as
-a PR is not on `main` yet.
-
-```mermaid
-flowchart TD
-    item(["build item:<br/>title, acceptance, files"]) --> tri["triage.triage<br/>rules first, model breaks ties"]
-    tri --> route{"label"}
-    route -- underspecified --> refine["status: refine_spec<br/>no attempt runs"]
-    route -- "mechanical / default:<br/>3 attempts x 1 candidate" --> plan
-    route -- "multi_file: 5 x 3, plan first<br/>risky: 5 x 2, plan and test first" --> plan
-    plan["optional _plan<br/>numbered plan, no code"] --> att["attempt n:<br/>add_worktree alos-build/slug-n"]
-    att --> base{"n == 1?"}
-    base -- yes --> red["run tests before change<br/>record baseline red or green"]
-    base -- no --> prompt
-    red --> prompt["build_prompt<br/>files, failing output, last feedback, plan"]
-    prompt --> draw["_draw: ask model for a diff<br/>up to k candidates"]
-    draw --> judge["_judge"]
-    judge --> leak{"leak scan clean?"}
-    leak -- no --> fb
-    leak -- yes --> apply{"git apply ok?"}
-    apply -- no --> fb
-    apply -- yes --> tests{"tests pass?"}
-    tests -- no --> fb
-    tests -- yes --> ev{"baseline was red,<br/>or diff adds a test?"}
-    ev -- no --> fb["feedback for next candidate / attempt"]
-    ev -- yes --> pass(["status: passed<br/>keep worktree and diff"])
-    fb --> more{"candidates or<br/>attempts left?"}
-    more -- "candidate left" --> draw
-    more -- "attempt left" --> att
-    more -- no --> esc(["status: escalated<br/>last failure reason"])
-```
-
-## 6. Dispatcher (one run folder)
+## 5. Dispatcher (one run folder)
 
 `execute` (`alos/swarm/dispatcher.py`), spec 029 stage 1. Standard library only. Jobs name a
 class; the roster maps a class to a model and a number of slots.
@@ -168,7 +130,7 @@ flowchart TD
     next -- no --> sum(["summary.json: done"])
 ```
 
-## 7. Brain feeder (vault to index notes)
+## 6. Brain feeder (vault to index notes)
 
 `alos/swarm/feeders.py`, spec 040. Three manual commands; nothing chains them yet.
 
@@ -198,7 +160,7 @@ sequenceDiagram
 
 A note is queued again only when its content changes or its last job did not finish `ok`.
 
-## 8. Planner (brain dual loop)
+## 7. Planner (brain dual loop)
 
 `DualLoopOrchestrator.run` (`alos/application/use_cases/dual_loop_orchestrator.py`), reached from
 `alos ask` through `ALOSStateGraph.run` (`alos/core/graph.py`).
