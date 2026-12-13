@@ -21,7 +21,6 @@ from pytest_bdd import given, scenarios, then, when
 from sqlalchemy import inspect
 
 import alos.config.settings as settings_mod
-import alos.crews.config as crews_config_mod
 import alos.db.session as session_mod
 from alembic import command
 from alos.config.logging import configure_logging, get_logger
@@ -42,9 +41,9 @@ def step_clean_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bdd_context:
 
 @when("settings, shims, and stream logging execute with env overrides")
 def step_reload(monkeypatch: pytest.MonkeyPatch, bdd_context: Any, request: Any) -> None:
-    for mod in (settings_mod, crews_config_mod, session_mod):
+    for mod in (settings_mod, session_mod):
         importlib.reload(mod)
-    files = ("alos/config/settings.py", "alos/crews/config.py", "alos/db/session.py")
+    files = ("alos/config/settings.py", "alos/db/session.py")
     nodes = [s for p in files for s in ast.parse(Path(p).read_text("utf-8")).body]
     assert not [s for s in nodes if isinstance(s, ast.Expr) and isinstance(s.value, ast.Call)]
     assert "CREWAI_TELEMETRY_OPT_OUT" not in os.environ
@@ -67,7 +66,6 @@ def step_reload(monkeypatch: pytest.MonkeyPatch, bdd_context: Any, request: Any)
         settings_mod.ALOSSettings(log_format="text"), stream_out=tout, stream_err=terr
     ).info("ok")
     bdd_context["res"] = (s_json, ALOSConfig().to_dict(), db, db_path, home)
-    bdd_context["llm"] = crews_config_mod.LocalLLMConfig(is_mock=True).to_dict()
     bdd_context["rt"] = RuntimePaths.resolve()
     bdd_context["logs"] = (out.getvalue(), err.getvalue(), tout.getvalue())
 
@@ -81,8 +79,6 @@ def step_verify_mocked(bdd_context: Any) -> None:
     assert s.openai_api_key.get_secret_value() == "sk-sec"
     assert cfg["observability_port"] == 9555 and cfg["latency_slo_ms"] == 1500.0
     assert {"observability_host", "telemetry_enabled", "error_rate_threshold"} <= set(cfg)
-    assert os.environ.get("CREWAI_TELEMETRY_OPT_OUT") == "true"
-    assert bdd_context["llm"]["telemetry_disabled"]
     assert bdd_context["rt"].root == Path(home).resolve()
     assert Path(db.engine.url.database or "") == db_path
     out_p, err_p = json.loads(bdd_context["logs"][0]), json.loads(bdd_context["logs"][1])

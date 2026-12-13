@@ -63,7 +63,6 @@ class ALOSSettings(BaseSettings):
     ollama_fallback_model: str = _f("ollama_fallback_model", "ollama/llama3.1:8b")
     ollama_embed_model: str = _f("ollama_embed_model", "nomic-embed-text")
     planner_timeout_s: float = 120.0
-    crewai_telemetry_opt_out: bool = _f("crewai_telemetry_opt_out", False)
     openai_api_key: SecretStr | None = _f("openai_api_key")
     anthropic_api_key: SecretStr | None = _f("anthropic_api_key")
     cloudflare_tunnel_token: SecretStr | None = _f("cloudflare_tunnel_token")
