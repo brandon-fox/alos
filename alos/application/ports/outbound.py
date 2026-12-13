@@ -6,7 +6,6 @@ from contextlib import AbstractContextManager
 from typing import Any, Protocol, runtime_checkable
 
 import alos.domain.models.audit as aud
-import alos.domain.models.context as ctx
 import alos.domain.models.speckit as spk
 import alos.domain.models.workflow as wf
 from alos.domain.inference import ModelCall as _Call
@@ -45,14 +44,6 @@ class ModelTracePort(Protocol):
 
     def record(self, call: _Call) -> str | None:
         """Store or export ``call``; return its span id when the sink has one."""
-
-
-@runtime_checkable
-class MemoryStorePort(Protocol):
-    """Driven port returning typed RAGDocument chunks for semantic memory search."""
-
-    def search(self, query: str, top_k: int = 5) -> list[ctx.RAGDocument]:
-        """Return the top-k matching RAGDocument results."""
 
 
 @runtime_checkable
