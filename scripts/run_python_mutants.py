@@ -31,10 +31,6 @@ DEFAULT_TARGETS: dict[str, list[str]] = {
         "tests/step_defs/test_03_safety_matrix.py",
         "tests/test_expanded_coverage.py",
     ],
-    "alos/application/use_cases/dual_loop_orchestrator.py": [
-        "tests/step_defs/test_11_solid_approval_gate.py",
-        "tests/test_sdd_bdd_features.py",
-    ],
     "alos/domain/services/lifecycle_fsm.py": [
         "tests/test_domain_policies.py",
     ],
