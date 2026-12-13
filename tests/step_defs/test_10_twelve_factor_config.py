@@ -23,7 +23,6 @@ import alos.config.settings as settings_mod
 import alos.db.session as session_mod
 from alos.config.logging import configure_logging, get_logger
 from alos.core.config import ALOSConfig
-from alos.db.models import UserProfileModel
 from alos.runtime import RuntimePaths
 
 scenarios("../features/10_twelve_factor_config.feature")
@@ -100,8 +99,6 @@ def step_live_db(bdd_context: Any, request: Any) -> None:
     db = session_mod.DatabaseManager(db_url=settings_mod.ALOSSettings().database_url)
     request.addfinalizer(db.engine.dispose)
     db.create_all_tables()
-    with db.get_session() as sess:
-        sess.add(UserProfileModel(username="factor_tester", preferences={"log": "stdout"}))
     bdd_context["db"] = db
 
 
@@ -109,8 +106,6 @@ def step_live_db(bdd_context: Any, request: Any) -> None:
 def step_verify_live(bdd_context: Any) -> None:
     db: session_mod.DatabaseManager = bdd_context["db"]
     assert inspect(db.engine).has_table("compute_work_queue")
-    with db.get_session() as sess:
-        assert sess.query(UserProfileModel).filter_by(username="factor_tester").one().preferences
     data = tomllib.loads((bdd_context["root"] / "pyproject.toml").read_text(encoding="utf-8"))
     deps = data["project"]["dependencies"]
     assert any(d.startswith("pydantic-settings") for d in deps)

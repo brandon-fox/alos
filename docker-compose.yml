@@ -133,11 +133,7 @@ services:
     environment:
       - ALOS_HOME=/data
       - ALOS_SWARM_OLLAMA=${ALOS_SWARM_OLLAMA:-http://host.docker.internal:11434}
-      - ALOS_QUEUE_DB_URL=${ALOS_QUEUE_DB_URL:-postgresql+psycopg://${POSTGRES_USER:-alos}:${POSTGRES_PASSWORD:-alos}@postgres:5432/${POSTGRES_DB:-alos}}
     volumes:
       - alos_data:/data
     networks:
       - n8n-network
-    depends_on:
-      postgres:
-        condition: service_healthy

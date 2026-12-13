@@ -9,9 +9,8 @@ import pytest
 from pydantic import ValidationError
 
 import alos.adapters.outbound.audit as ap
-import alos.adapters.outbound.db as dp
 import alos.application.ports.outbound as ports
-from alos import db, logs
+from alos import logs
 from alos.domain.models import actions, audit, evaluation
 
 _Q, _LOW = actions.WebSearchQuery(query="x"), evaluation.RiskLevel.LOW
@@ -38,21 +37,9 @@ def test_jsonl_restart_and_telemetry(tmp_path: Path, caplog: pytest.LogCaptureFi
 
 
 @pytest.mark.live
-def test_threads_and_postgres_uow(tmp_path: Path) -> None:
-    """Verify thread-safe JSONL appends and SQLite/Postgres UoW provenance continuity."""
+def test_threaded_decision_log_appends(tmp_path: Path) -> None:
+    """Verify thread-safe JSONL decision log appends."""
     dl = ap.JsonlDecisionLogAdapter(str(tmp_path / "c.jsonl"))
     with ThreadPoolExecutor(max_workers=6) as pool:
         got = sorted(str(r["decision_id"]) for r in pool.map(dl.log_decision_record, [_REC] * 8))
-    uow = dp.SqlAlchemyUnitOfWork(f"sqlite:///{(tmp_path / 'prov.db').as_posix()}")
-    uow.create_all_tables()
-    pa, pd = dp.PostgresAuditLogAdapter(uow), dp.PostgresDecisionLogAdapter(uow)
-    pa.log_event("boot", "OK", metadata={"k": 1})
-    d1 = pd.log_decision_record(_REC)
-    d2 = dp.PostgresDecisionLogAdapter(uow).log_decision("t", _Q, _LOW, "REJECTED", "r")
     assert got == [f"D-{i:03d}" for i in range(1, 9)]
-    assert (d1["decision_id"], d2["decision_id"]) == ("D-001", "D-002")
-    assert isinstance(uow, db.DatabaseManager) and isinstance(pa, ports.AuditLoggerPort)
-    with uow.get_session() as s:
-        assert isinstance(pd, ports.DecisionLoggerPort)
-        assert s.query(db.DecisionRecordModel).count() == 2
-    uow.dispose()

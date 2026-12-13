@@ -39,8 +39,6 @@ ERROR_ACCESS_DENIED = 5
 STILL_ACTIVE = 259
 VAULT_TEMPLATE_FILES = ("USER_PROFILE.md", "PREFERENCES.md", "CORRECTION_LEDGER.md")
 DEFAULT_ENV_TEMPLATE = """# ALOS Portable Runtime Configuration
-# Override ALOS_QUEUE_DB_URL to switch from local SQLite to PostgreSQL:
-# ALOS_QUEUE_DB_URL=postgresql+psycopg://postgres:postgres@localhost:5432/alos
 ALOS_MOCK_MODE=false
 # Left commented so a container or shell host setting (including the old
 # ALOS_SWARM_OLLAMA name) is never shadowed. The default is 127.0.0.1:11434.

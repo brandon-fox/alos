@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from alos.config.settings import ALOSSettings
 from alos.db.base import Base
 
-DEFAULT_DB_URL = "postgresql+psycopg://postgres:postgres@localhost:5432/n8n"
+DEFAULT_DB_URL = "sqlite:///alos.db"
 
 
 def _configure_sqlite_pragmas(dbapi_conn: Any, is_memory: bool) -> None:
