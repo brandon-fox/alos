@@ -6,7 +6,6 @@ from alos.application.ports.outbound import DecisionLoggerPort as DecisionLogger
 from alos.application.ports.outbound import EmbedderPort as EmbedderPort
 from alos.application.ports.outbound import HumanApprovalGatePort as HumanApprovalGatePort
 from alos.application.ports.outbound import MCPGatewayPort as MCPGatewayPort
-from alos.application.ports.outbound import MemoryStorePort as MemoryStorePort
 from alos.application.ports.outbound import SpecKitRepositoryPort as SpecKitRepositoryPort
 from alos.application.ports.outbound import TelemetryPort as TelemetryPort
 from alos.application.ports.outbound import WorkflowOrchestratorPort as WorkflowOrchestratorPort
