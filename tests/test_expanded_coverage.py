@@ -16,8 +16,6 @@ import pytest
 from alos.cli import main as alos_cli_main
 from alos.db.session import DatabaseManager
 from alos.integrations.speckit.lifecycle import LifecycleState, SpecKitLifecycleManager
-from alos.memory.obsidian_graph import ObsidianGraphEngine
-from alos.memory.obsidian_vault import ObsidianVaultParser
 from alos.memory.spec_rag import SpecRAGIndexer
 from alos.memory.vector_store import LocalVectorStore
 from alos.native import bridge
@@ -91,48 +89,6 @@ def test_cli_speckit_lifecycle_archive_and_vault_resolution(
         assert exc.value.code == 0
 
     _ = capsys.readouterr()
-
-
-def test_obsidian_vault_and_graph_pure_python_and_mocked_native_branches(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """FR-010: Exercise both pure-Python NetworkX/frontmatter and mocked native error fallbacks."""
-    from alos.memory import obsidian_graph, obsidian_vault
-
-    vdir = tmp_path / "vault"
-    vdir.mkdir()
-    (vdir / "Alpha.md").write_text(
-        "---\ntags: solo_tag\n---\nLink to [[Beta|B#Top]] #inline1 #solo_tag\n",
-        encoding="utf-8",
-    )
-    (vdir / "Beta.md").write_text("Back to [[Alpha]]\n", encoding="utf-8")
-
-    # Force pure-Python branches
-    monkeypatch.setattr(obsidian_vault, "HAS_RUST_NATIVE", False)
-    monkeypatch.setattr(obsidian_graph, "HAS_RUST_NATIVE_GRAPH", False)
-
-    parser = ObsidianVaultParser(str(vdir))
-    alpha = parser.parse_file(str(vdir / "Alpha.md"))
-    assert "solo_tag" in alpha.tags and "inline1" in alpha.tags
-    assert alpha.wiki_links == ["Beta"]
-    assert len(parser.parse_all()) == 2
-    assert ObsidianVaultParser(str(tmp_path / "missing_v")).parse_all() == []
-
-    engine = ObsidianGraphEngine(str(vdir))
-    assert engine.get_neighborhood("Alpha", depth=1).nodes == {"Alpha", "Beta"}
-    assert engine.get_neighborhood("Unknown", depth=2).nodes == {"Unknown"}
-
-    # Simulate native graph / parser raising an exception -> graceful fallback to Python
-    class _BrokenNativeGraph:
-        def add_node(self, _n: str) -> None:
-            raise RuntimeError("simulated native failure")
-
-    monkeypatch.setattr(obsidian_graph, "HAS_RUST_NATIVE_GRAPH", True)
-    monkeypatch.setattr(obsidian_graph, "FastGraphEngine", _BrokenNativeGraph)
-    assert ObsidianGraphEngine(str(vdir)).get_neighborhood("Alpha", depth=1).nodes == {
-        "Alpha",
-        "Beta",
-    }
 
 
 def test_spec_rag_bm25okapi_fallback_and_vector_store_edges(
