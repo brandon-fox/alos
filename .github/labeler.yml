@@ -4,7 +4,7 @@ core:
 
 database:
   - changed-files:
-      - any-glob-to-any-file: ['alos/db/**', 'alos/adapters/outbound/db/**', 'alembic/**']
+      - any-glob-to-any-file: ['alos/db/**', 'alos/adapters/outbound/db/**']
 
 engine:
   - changed-files:
