@@ -1,10 +1,10 @@
 # Traceability
 
-> Generated 2026-12-12 by `scripts/traceability.py` from `specs/`, `tests/features/` and `docs/adr/`. Regenerate rather than edit. A feature with no acceptance file is a gap, listed as `none`; 20 of 40 specs have no matched feature file today.
+> Generated 2026-12-13 by `scripts/traceability.py` from `specs/`, `tests/features/` and `docs/adr/`. Regenerate rather than edit. A feature with no acceptance file is a gap, listed as `none`; 24 of 43 specs have no matched feature file today.
 
 A feature file that opens with a comment of the form `# spec: NNN-slug` is matched to that spec outright. Otherwise matching is by shared slug words (two words, or one word of seven or more letters); a row marked `none` may have coverage under a different name. The honest reading is the gap count, not the match count.
 
-**Implementation** is read from a `**Implementation**: built | partial | scaffold` line in each spec.md: built runs for real, partial runs with parts missing, scaffold has code and tests but nothing real behind it. `unset` means nobody has checked. **Tasks** counts checked boxes in tasks.md; a spec can tick every task and still be a scaffold, so read the two together. Today: 2 built, 3 partial, 2 scaffold, 33 unset.
+**Implementation** is read from a `**Implementation**: built | partial | scaffold` line in each spec.md: built runs for real, partial runs with parts missing, scaffold has code and tests but nothing real behind it. `unset` means nobody has checked. **Tasks** counts checked boxes in tasks.md; a spec can tick every task and still be a scaffold, so read the two together. Today: 2 built, 3 partial, 2 scaffold, 36 unset.
 
 | Spec | Implementation | spec.md | plan.md | Tasks | Acceptance feature | ADR |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -14,8 +14,8 @@ A feature file that opens with a comment of the form `# spec: NNN-slug` is match
 | [004-rust-native-perf](../specs/004-rust-native-perf/) | unset | yes | yes | 7/7 | none | [0012-use-pyo3-and-maturin-for-rust-nativ](adr/0012-use-pyo3-and-maturin-for-rust-native-performance-extensions.md) |
 | [005-fix-all-github-issues](../specs/005-fix-all-github-issues/) | unset | yes | yes | 6/6 | none | none |
 | [006-context-synthesis](../specs/006-context-synthesis/) | unset | yes | yes | 17/17 | [01_context_synthesis.feature](../tests/features/01_context_synthesis.feature) | none |
-| [007-dual-loop-reasoning](../specs/007-dual-loop-reasoning/) | unset | yes | yes | 16/16 | [02_dual_loop_reasoning.feature](../tests/features/02_dual_loop_reasoning.feature) | [0004-implement-dual-loop-reasoning-core-](adr/0004-implement-dual-loop-reasoning-core-with-safety-matrix-gate.md) |
-| [008-safety-matrix](../specs/008-safety-matrix/) | unset | yes | yes | 8/8 | [03_safety_matrix.feature](../tests/features/03_safety_matrix.feature) | [0004-implement-dual-loop-reasoning-core-](adr/0004-implement-dual-loop-reasoning-core-with-safety-matrix-gate.md) |
+| [007-dual-loop-reasoning](../specs/007-dual-loop-reasoning/) | unset | yes | yes | 16/16 | none | [0004-implement-dual-loop-reasoning-core-](adr/0004-implement-dual-loop-reasoning-core-with-safety-matrix-gate.md) |
+| [008-safety-matrix](../specs/008-safety-matrix/) | unset | yes | yes | 8/8 | none | [0004-implement-dual-loop-reasoning-core-](adr/0004-implement-dual-loop-reasoning-core-with-safety-matrix-gate.md) |
 | [009-mcp-integrations](../specs/009-mcp-integrations/) | scaffold | yes | yes | 9/9 | [04_mcp_integrations.feature](../tests/features/04_mcp_integrations.feature) | none |
 | [010-audit-and-decision-log](../specs/010-audit-and-decision-log/) | unset | yes | yes | 13/13 | [05_audit_logging.feature](../tests/features/05_audit_logging.feature) | none |
 | [011-rag-and-knowledge-base](../specs/011-rag-and-knowledge-base/) | unset | yes | yes | 5/5 | [06_rag_knowledge_base.feature](../tests/features/06_rag_knowledge_base.feature) | none |
@@ -43,8 +43,11 @@ A feature file that opens with a comment of the form `# spec: NNN-slug` is match
 | [033-automatic-signed-pr-rebase](../specs/033-automatic-signed-pr-rebase/) | unset | yes | yes | 5/5 | [automatic_signed_pr_rebase.feature](../tests/features/automatic_signed_pr_rebase.feature) | [0017-adopt-signed-ci-pr-rebase-and-unive](adr/0017-adopt-signed-ci-pr-rebase-and-universal-auto-merge.md) |
 | [034-portable-production-runtime](../specs/034-portable-production-runtime/) | unset | yes | yes | 7/7 | [portable_runtime.feature](../features/portable_runtime.feature) | [0018-adopt-dual-mode-portable-wheel-and-](adr/0018-adopt-dual-mode-portable-wheel-and-hardened-container-production-runtime.md) |
 | [035-parallel-testing-and-qa-matrix](../specs/035-parallel-testing-and-qa-matrix/) | unset | yes | yes | 7/8 | [concurrency_and_parity.feature](../features/concurrency_and_parity.feature) | [0020-adopt-property-fuzzing-differential](adr/0020-adopt-property-fuzzing-differential-native-verification-mutation-testing-and-dual-os-coverage-matrix.md) |
-| [036-hexagonal-twelve-factor-refactor](../specs/036-hexagonal-twelve-factor-refactor/) | unset | yes | yes | 4/25 | [10_twelve_factor_config.feature](../tests/features/10_twelve_factor_config.feature) | [0013-adopt-rust-native-core-engine-and-p](adr/0013-adopt-rust-native-core-engine-and-pre-refactor-test-fortification-architecture.md) |
+| [036-hexagonal-twelve-factor-refactor](../specs/036-hexagonal-twelve-factor-refactor/) | unset | yes | yes | 6/28 | [10_twelve_factor_config.feature](../tests/features/10_twelve_factor_config.feature) | [0013-adopt-rust-native-core-engine-and-p](adr/0013-adopt-rust-native-core-engine-and-pre-refactor-test-fortification-architecture.md) |
 | [037-backlog-staging-and-burn](../specs/037-backlog-staging-and-burn/) | built | yes | yes | 11/11 | [backlog_hold_and_burn.feature](../tests/features/backlog_hold_and_burn.feature) | [0025-adopt-multi-repo-backlog-harvester-](adr/0025-adopt-multi-repo-backlog-harvester-active-use-hold-latch-and-artifact-burn-executor.md) |
-| [038-enterprise-cicd-pipeline](../specs/038-enterprise-cicd-pipeline/) | unset | yes | yes | 7/15 | none | none |
-| [039-self-correcting-build-executor](../specs/039-self-correcting-build-executor/) | partial | yes | yes | 8/30 | none | none |
-| [040-local-model-brain](../specs/040-local-model-brain/) | partial | yes | yes | 4/6 | none | [0016-evaluate-local-model-gateway-routin](adr/0016-evaluate-local-model-gateway-routing-shim-vs-litellm-proxy.md) |
+| [038-enterprise-cicd-pipeline](../specs/038-enterprise-cicd-pipeline/) | unset | yes | yes | 9/18 | none | none |
+| [039-self-correcting-build-executor](../specs/039-self-correcting-build-executor/) | partial | yes | yes | 10/30 | none | none |
+| [040-local-model-brain](../specs/040-local-model-brain/) | partial | yes | yes | 5/7 | none | [0016-evaluate-local-model-gateway-routin](adr/0016-evaluate-local-model-gateway-routing-shim-vs-litellm-proxy.md) |
+| [041-prompt-eval-replay](../specs/041-prompt-eval-replay/) | unset | yes | yes | 1/9 | none | none |
+| [042-model-call-tracing](../specs/042-model-call-tracing/) | unset | yes | yes | 3/10 | [observability_and_tracing.feature](../tests/features/observability_and_tracing.feature) | none |
+| [043-trim-to-core](../specs/043-trim-to-core/) | unset | yes | yes | 2/10 | none | none |

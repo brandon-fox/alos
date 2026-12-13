@@ -11,7 +11,6 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 import alos.domain.models as dm
 import alos.schemas as legacy_schemas
 import alos.schemas.actions as legacy_actions
-from alos.core.evaluator import EvaluatorNode, RiskLevel
 
 _MAIL = {"to_email": "a@b.c", "subject": "Q", "body": "B"}
 _CAL = dict(action_type="google_calendar_create_event", title="S", start_time="1", end_time="2")
@@ -63,7 +62,7 @@ def test_domain_models_frozen_and_forbid_extra(
 
 
 def test_union_bounds_safety_matrix_and_schema_shims() -> None:
-    """Union rejects unknowns, ActionPlan/RAG bounds hold, emails stay HIGH, shims match."""
+    """Union rejects unknowns, ActionPlan/RAG bounds hold, shims match."""
     with pytest.raises(ValidationError):
         TypeAdapter(dm.ActionUnion).validate_python({"action_type": "unknown", "description": "x"})
     plan = dm.ActionPlan.model_validate(
@@ -72,9 +71,6 @@ def test_union_bounds_safety_matrix_and_schema_shims() -> None:
     assert isinstance(plan.actions[0], dm.EmailSend)
     with pytest.raises(ValidationError):
         dm.RAGDocument(**_DOC, score=-0.1)
-    ev = EvaluatorNode(context=None)
-    assert ev.classify_risk(dm.EmailDraft.model_validate(_MAIL)) == RiskLevel.HIGH
-    assert ev.classify_risk(dm.EmailSend.model_validate(_MAIL)) == RiskLevel.HIGH
     assert set(legacy_actions.__all__) == set(legacy_schemas.__all__)
     assert {"ActionUnion", "EmailDraft", "EmailSend"} <= set(legacy_actions.__all__)
     for name in legacy_actions.__all__:
