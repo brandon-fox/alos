@@ -48,20 +48,6 @@ class ModelTracePort(Protocol):
 
 
 @runtime_checkable
-class VaultRepositoryPort(Protocol):
-    """Driven port for Obsidian vault profile, rules, links, and note persistence."""
-
-    def read_profile(self) -> _Map:
-        """Read structured user profile metadata from the vault."""
-
-    def read_list(self, filename: str) -> list[str]:
-        """Read normalized non-empty bulleted entries from a vault markdown file."""
-
-    def collect_wiki_links(self) -> list[str]:
-        """Collect vault note backlinks and wiki-links."""
-
-
-@runtime_checkable
 class MemoryStorePort(Protocol):
     """Driven port returning typed RAGDocument chunks for semantic memory search."""
 
