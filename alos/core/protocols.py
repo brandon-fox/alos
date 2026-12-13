@@ -12,21 +12,6 @@ TelemetryProtocol = TelemetryPort
 
 
 @runtime_checkable
-class AuditLoggerProtocol(Protocol):
-    """Protocol for append-only system audit logging (SOLID: ISP & DIP)."""
-
-    def log_event(
-        self,
-        step: str,
-        status: str,
-        reason: str | None = None,
-        metadata: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
-        """Log system audit event."""
-        ...
-
-
-@runtime_checkable
 class DecisionLoggerProtocol(Protocol):
     """Protocol for architectural decision record (ADR) logging (SOLID: ISP & DIP)."""
 

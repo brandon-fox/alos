@@ -66,14 +66,6 @@ class ChatModelPort(Protocol):
 
 
 @runtime_checkable
-class AuditLoggerPort(Protocol):
-    """Driven port for immutable AuditEvent persistence."""
-
-    def log_audit_event(self, event: aud.AuditEvent) -> _Map:
-        """Persist an immutable AuditEvent and return serialized record data."""
-
-
-@runtime_checkable
 class DecisionLoggerPort(Protocol):
     """Driven port for immutable Constitution DecisionRecord persistence."""
 

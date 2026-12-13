@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from alos.logs.decision_log import DecisionLogger
-    from alos.logs.system_audit import SystemAuditLogger
     from alos.logs.telemetry import (
         HistogramSummary,
         SpanContext,
@@ -25,7 +24,6 @@ if TYPE_CHECKING:
 
 _EXPORTS: dict[str, str] = {
     "DecisionLogger": "alos.logs.decision_log",
-    "SystemAuditLogger": "alos.logs.system_audit",
     "HistogramSummary": "alos.logs.telemetry",
     "SpanContext": "alos.logs.telemetry",
     "TelemetryMetric": "alos.logs.telemetry",
@@ -39,7 +37,6 @@ __all__ = [
     "DecisionLogger",
     "HistogramSummary",
     "SpanContext",
-    "SystemAuditLogger",
     "TelemetryMetric",
     "TelemetryTracer",
     "get_active_span_context",

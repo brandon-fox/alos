@@ -18,7 +18,6 @@ from alos.core.config import ALOSConfig
 from alos.domain.inference import JobResult
 from alos.domain.models.evaluation import RiskLevel
 from alos.logs.decision_log import DecisionLogger
-from alos.logs.system_audit import SystemAuditLogger
 from alos.native import HAS_NATIVE_EXTENSION
 from alos.native.fallback import (
     FallbackAuditJournalWriter,
@@ -75,16 +74,13 @@ def test_fuzz_pydantic_action_schemas_and_config_roundtrip(
 
 
 @given(step=SAFE_TEXT, reason=SAFE_TEXT, blob=SAFE_TEXT)
-def test_fuzz_audit_and_decision_jsonl_serialization(
+def test_fuzz_decision_jsonl_serialization(
     tmp_path: Path, step: str, reason: str, blob: str
 ) -> None:
     """FR-011: Arbitrary newlines, quotes, and Unicode serialize into strictly 1 JSONL line."""
-    audit_path = tmp_path / "fuzz_audit.jsonl"
     dec_path = tmp_path / "fuzz_dec.jsonl"
-    audit = SystemAuditLogger(log_file_path=str(audit_path))
     dec = DecisionLogger(log_file_path=str(dec_path))
 
-    audit.log_event(step=step or "s", status="OK", reason=reason, metadata={"blob": blob})
     dec.log_decision(
         trigger=step or "t",
         action=WebSearchQuery(query=blob),
@@ -97,9 +93,7 @@ def test_fuzz_audit_and_decision_jsonl_serialization(
         alternatives_considered=[],
         self_correction_rounds=0,
     )
-    a_lines = audit_path.read_text(encoding="utf-8").splitlines()
     d_lines = dec_path.read_text(encoding="utf-8").splitlines()
-    assert len(a_lines) >= 1 and json.loads(a_lines[-1])["metadata"]["blob"] == blob
     assert len(d_lines) >= 1 and json.loads(d_lines[-1])["rationale"] == reason
 
 
