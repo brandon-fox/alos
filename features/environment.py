@@ -13,7 +13,6 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from alos.logs.telemetry import global_tracer
 from alos.swarm.dispatcher import Ollama
 
 _ENV_KEYS = (
@@ -83,7 +82,6 @@ def before_scenario(context: Any, scenario: Any) -> None:
     os.environ.pop("ALOS_QUEUE_DB_URL", None)
     os.environ.pop("ALOS_MOCK_SENSOR_JSON", None)
     os.environ.pop("ALOS_SWARM_MODE", None)
-    global_tracer.clear()
 
     context.live_spinners = []
     context.child_procs = []
@@ -120,7 +118,6 @@ def after_scenario(context: Any, _scenario: Any) -> None:
             os.environ.pop(key, None)
         else:
             os.environ[key] = val
-    global_tracer.clear()
     tmp_dir = getattr(context, "tmp_dir", None)
     if tmp_dir is not None:
         shutil.rmtree(tmp_dir, ignore_errors=True)

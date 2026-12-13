@@ -21,7 +21,6 @@ from sqlalchemy import select
 
 from alos.db.models import ComputeQueueJobModel
 from alos.db.session import DatabaseManager
-from alos.logs.telemetry import TelemetryTracer
 from alos.runtime import (
     DaemonAlreadyRunningError,
     HealthHeartbeat,
@@ -333,28 +332,21 @@ def test_single_instance_lock_thread_and_subprocess_race_storms(tmp_path: Path) 
     assert codes.count(3) == 2
 
 
-def test_heartbeat_and_tracer_concurrency(tmp_path: Path) -> None:
-    """FR-007/FR-008: Concurrent heartbeats and telemetry spans never tear."""
+def test_heartbeat_concurrency(tmp_path: Path) -> None:
+    """FR-007/FR-008: Concurrent heartbeat writes never tear."""
     health_file = tmp_path / "run" / "health.json"
 
     heartbeat = HealthHeartbeat(health_file)
-    tracer = TelemetryTracer()
 
-    def thread_worker(tid: int) -> None:
-        for idx in range(25):
-            with tracer.span(f"op-{tid}-{idx}", tags={"tid": tid}):
-                heartbeat.write("running", "WARM_ACTIVE", "fast_coder")
-                tracer.record_metric("iter_ms", float(idx))
+    def thread_worker(_tid: int) -> None:
+        for _ in range(25):
+            heartbeat.write("running", "WARM_ACTIVE", "fast_coder")
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         futs = [pool.submit(thread_worker, t) for t in range(8)]
         for f in as_completed(futs):
             f.result()
 
-    spans = tracer.get_spans()
-    span_ids = [s.span_id for s in spans]
-    assert len(spans) == 200
-    assert len(set(span_ids)) == 200, "Duplicate span_id generated under thread race!"
     assert json.loads(health_file.read_text(encoding="utf-8"))["status"] == "running"
 
 
