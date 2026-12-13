@@ -1,6 +1,5 @@
 import os
 
-from alos.core.context_assembler import ContextAssembler
 from alos.memory.brain_synthesizer import ObsidianBrainSynthesizer
 from alos.memory.obsidian_graph import ObsidianGraphEngine
 from alos.memory.obsidian_vault import ObsidianVaultParser
@@ -85,34 +84,3 @@ def test_obsidian_brain_synthesizer_daily_and_memory_notes(tmp_path):
     mem_text = (vault_dir / "Memory" / "Delta Flight Preference.md").read_text(encoding="utf-8")
     assert "[[USER_PROFILE]]" in mem_text
     assert "[[PREFERENCES]]" in mem_text
-
-
-def test_context_assembler_with_obsidian_brain_graph(tmp_path):
-    vault_dir = tmp_path / "vault"
-    vault_dir.mkdir()
-
-    (vault_dir / "USER_PROFILE.md").write_text(
-        "User: Alex\nTimezone: America/New_York", encoding="utf-8"
-    )
-    (vault_dir / "PREFERENCES.md").write_text(
-        "Rules:\n- No meetings scheduled after 5:00 PM\n- Check [[Delta Flight Preference]]",
-        encoding="utf-8",
-    )
-    (vault_dir / "CORRECTION_LEDGER.md").write_text(
-        "History:\n- Never book flights without checking Delta options first",
-        encoding="utf-8",
-    )
-
-    mem_dir = vault_dir / "Memory"
-    mem_dir.mkdir()
-    (mem_dir / "Delta Flight Preference.md").write_text(
-        "---\ntags:\n  - preference\n---\nDetailed delta booking rules.", encoding="utf-8"
-    )
-
-    assembler = ContextAssembler(vault_dir=str(vault_dir))
-    context = assembler.assemble_context(user_query="Book flight to San Francisco")
-
-    assert context.profile["User"] == "Alex"
-    assert "No meetings scheduled after 5:00 PM" in context.preferences
-    assert hasattr(context, "wiki_links")
-    assert "Delta Flight Preference" in context.wiki_links

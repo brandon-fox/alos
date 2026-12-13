@@ -12,7 +12,6 @@ from pydantic import ValidationError
 
 from alos.adapters.outbound.vault import FilesystemVaultAdapter, NetworkXGraphAdapter
 from alos.application.ports.outbound import VaultRepositoryPort
-from alos.application.use_cases.assemble_context import AssembleContextUseCase
 from alos.domain.models.memory import GraphNeighborhood, ObsidianNote
 
 
@@ -25,7 +24,7 @@ def _enable_alos_logging(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.mocked
-def test_filesystem_vault_adapter_port_use_case_and_native_fallback(
+def test_filesystem_vault_adapter_port_and_native_fallback(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Verify VaultRepositoryPort compliance, alias reads, warnings, and native fallback."""
@@ -41,10 +40,11 @@ def test_filesystem_vault_adapter_port_use_case_and_native_fallback(
     adapter = FilesystemVaultAdapter(str(v))
     assert isinstance(adapter, VaultRepositoryPort)
     with caplog.at_level(logging.WARNING):
-        ctx = AssembleContextUseCase(vault=adapter).execute("travel")
-    assert ctx.profile == {"User": "Alex", "Role": "Eng"}
-    assert ctx.preferences == ["Prefer [[Delta]]"] and ctx.corrections == ["Never skip [[Audit]]"]
-    assert "Delta" in ctx.wiki_links and "Solo" in ctx.wiki_links
+        links = adapter.collect_wiki_links()
+    assert adapter.read_profile() == {"User": "Alex", "Role": "Eng"}
+    assert adapter.read_list("preferences.md") == ["Prefer [[Delta]]"]
+    assert adapter.read_list("corrections.md") == ["Never skip [[Audit]]"]
+    assert "Delta" in links and "Solo" in links
     assert any("unreadable" in r.message or "frontmatter" in r.message for r in caplog.records)
     assert adapter.read_list("corrupt.md") == [] and adapter.read_list("missing.md") == []
     assert FilesystemVaultAdapter(str(tmp_path / "none")).read_profile() == {}

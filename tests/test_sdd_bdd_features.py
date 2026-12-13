@@ -12,32 +12,6 @@ import json
 #   test_08  → specs/010-audit-and-decision-log/spec.md (alternatives_considered on rejection)
 
 
-def test_01_context_synthesis_from_vault(tmp_path):
-    """BDD Scenario: Assemble context from Markdown vault files"""
-    from alos.core.context_assembler import ContextAssembler
-
-    vault_dir = tmp_path / "vault"
-    vault_dir.mkdir()
-    (vault_dir / "USER_PROFILE.md").write_text(
-        "User: Alex\nTimezone: America/New_York", encoding="utf-8"
-    )
-    (vault_dir / "PREFERENCES.md").write_text(
-        "Rules:\n- No meetings scheduled after 5:00 PM", encoding="utf-8"
-    )
-    (vault_dir / "CORRECTION_LEDGER.md").write_text(
-        "History:\n- Never book flights without checking Delta options first", encoding="utf-8"
-    )
-
-    assembler = ContextAssembler(vault_dir=str(vault_dir))
-    context = assembler.assemble_context(
-        user_query="Plan my trip to San Francisco and update my schedule"
-    )
-
-    assert "No meetings scheduled after 5:00 PM" in context.preferences
-    assert "Never book flights without checking Delta options first" in context.corrections
-    assert context.profile["User"] == "Alex"
-
-
 def test_04_mcp_gateway_todoist_and_google():
     """BDD Scenario: Create Todoist task and query Google Calendar via MCP Gateway"""
     from alos.integrations.mcp_gateway import MCPGateway

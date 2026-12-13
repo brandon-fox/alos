@@ -13,7 +13,6 @@ _TASK = {"action_type": "todoist_create_task", "title": "Renew passport", "prior
 # Legacy sites that still build their own use case; each is outside the dual loop.
 _ALLOWED = {
     "alos/config/bootstrap.py",
-    "alos/core/context_assembler.py",
     "alos/engine/langgraph_n8n_loop.py",
     "alos/integrations/speckit/archiver.py",
     "alos/integrations/speckit/lifecycle.py",

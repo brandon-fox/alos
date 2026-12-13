@@ -5,12 +5,9 @@ Spec: specs/003-rust-core-architectural-refactor/spec.md (FR-001)
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from alos.core.config import ALOSConfig
-from alos.core.context_assembler import ContextAssembler, ContextPayload
 from alos.logs.telemetry import TelemetryTracer, global_tracer
 
 
@@ -66,16 +63,6 @@ def test_alos_config_to_dict() -> None:
     cfg_dict = config.to_dict()
     assert isinstance(cfg_dict, dict)
     assert cfg_dict["mock_mode"] is True
-
-
-def test_context_assembler_empty_vault(tmp_path: Path) -> None:
-    """Test ContextAssembler behavior with non-existent vault path."""
-    empty_dir = str(tmp_path / "empty_vault")
-    assembler = ContextAssembler(vault_dir=empty_dir)
-    payload = assembler.assemble_context("Hello")
-    assert isinstance(payload, ContextPayload)
-    assert payload.preferences == []
-    assert payload.corrections == []
 
 
 def test_cli_main_help_output(
