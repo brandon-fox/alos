@@ -252,33 +252,11 @@ def test_20_w3c_traceparent_and_jsonl_telemetry_sink(tmp_path):
     assert len(lines) == 2
 
 
-def test_21_n8n_and_cli_observability_instrumentation(tmp_path, capsys, monkeypatch):
-    """Spec 031 (FR-005, FR-007): n8n loop and CLI observability commands."""
+def test_21_cli_observability_commands(capsys, monkeypatch):
+    """Spec 031 (FR-007): CLI observability commands."""
     import pytest
 
     from alos.cli import main
-    from alos.engine.langgraph_n8n_loop import N8nSelfReflectionGraph, N8nTaskState
-    from alos.logs.telemetry import TelemetryTracer
-
-    tracer = TelemetryTracer()
-    n8n_graph = N8nSelfReflectionGraph(mock_mode=True, tracer=tracer)
-    initial: N8nTaskState = {
-        "task_id": "t-1",
-        "workflow_id": "wf-obs",
-        "payload": {"api_key": "ok"},
-        "execution_output": None,
-        "evaluation_valid": False,
-        "critique": "",
-        "attempt_count": 0,
-        "max_attempts": 2,
-        "status": "pending",
-        "audit_logs": [],
-    }
-    res = n8n_graph.run(initial)
-    assert res["status"] == "success"
-    span_names = {s.name for s in tracer.get_spans()}
-    assert "n8n.self_reflection.run" in span_names
-    assert "n8n.workflow.trigger" in span_names
 
     for subcmd in (["observability", "health"], ["observability", "metrics", "--format", "json"]):
         monkeypatch.setattr("sys.argv", ["alos.cli", *subcmd])
