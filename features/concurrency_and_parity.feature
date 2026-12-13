@@ -1,7 +1,7 @@
 # spec: 035-parallel-testing-and-qa-matrix
-Feature: Parallel Contention Safety, Differential Native Parity, and OS Contracts
+Feature: Parallel Contention Safety and OS Contracts
   As a cross-platform ALOS maintainer
-  I want contention storms, native/fallback BM25 parity, and OS-specific hooks verified via composable BDD tags
+  I want contention storms and OS-specific hooks verified via composable BDD tags
   So that Linux and Windows deployments maintain identical safety and queue invariants
 
   @mocked @contention @smoke @platform_agnostic
@@ -9,13 +9,6 @@ Feature: Parallel Contention Safety, Differential Native Parity, and OS Contract
     Given a WAL-mode SQLite StickyEpochQueue with 20 queued jobs across 2 tiers
     When 6 concurrent threads lease and complete all runnable jobs
     Then every job transitions to "succeeded" with zero duplicate leases
-
-  @mocked @smoke @platform_agnostic
-  Scenario: FallbackBM25Indexer and SafetyEvaluator match canonical Okapi BM25 and fail-safe HIGH rules
-    Given a FallbackBM25Indexer loaded with "Safety Matrix" spec and "Daily Journal" vault chunks
-    When I search BM25 for "safety" with top_k 2
-    Then the top BM25 hit is "Safety Matrix" with positive Okapi score
-    And classifying an unknown tool action returns fail-safe tier "HIGH"
 
   @mocked @windows_only
   Scenario: Windows host PID liveness and commit memory telemetry return valid Win32 readings

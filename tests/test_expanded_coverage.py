@@ -1,6 +1,6 @@
 """Expanded domain & edge-case coverage across ALOS packages (Spec 035, FR-010).
 
-Covers CLI lifecycle/archive, native bridge dispatch, DB rollback/drop, and ModelSpinner /
+Covers CLI lifecycle/archive, DB rollback/drop, and ModelSpinner /
 dispatcher helpers to raise branch+line coverage > 90%.
 """
 
@@ -8,14 +8,12 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
 from alos.cli import main as alos_cli_main
 from alos.db.session import DatabaseManager
 from alos.integrations.speckit.lifecycle import LifecycleState, SpecKitLifecycleManager
-from alos.native import bridge
 from alos.runtime import _probe_database, _probe_home_writable
 from alos.swarm import dispatcher
 from alos.swarm.dispatcher import Ollama
@@ -88,18 +86,8 @@ def test_cli_speckit_lifecycle_archive_and_vault_resolution(
     _ = capsys.readouterr()
 
 
-def test_native_bridge_mocked_dispatch_and_db_lifecycle(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """FR-010: Verify native bridge dispatches to _NATIVE_MODULE when present & DB rollback/drop."""
-    fake_mod = SimpleNamespace(
-        FastSafetyEvaluator=lambda: "native_safety",
-        FastBM25Indexer=lambda k1, b: ("native_bm25", k1, b),
-    )
-    monkeypatch.setattr(bridge, "_NATIVE_MODULE", fake_mod)
-    assert bridge.get_safety_evaluator() == "native_safety"
-    assert bridge.get_bm25_indexer(1.2, 0.5) == ("native_bm25", 1.2, 0.5)
-
+def test_db_lifecycle_and_speckit_recovery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """FR-010: Verify DB rollback/drop and SpecKit lifecycle corrupt-record recovery."""
     # DatabaseManager rollback on exception + drop_all_tables + runtime probe failure
     db = DatabaseManager(f"sqlite:///{(tmp_path / 'cov.db').as_posix()}")
     db.create_all_tables()

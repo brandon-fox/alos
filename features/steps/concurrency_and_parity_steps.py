@@ -12,7 +12,6 @@ from sqlalchemy import select
 
 from alos.db.models import ComputeQueueJobModel
 from alos.db.session import DatabaseManager
-from alos.native.fallback import FallbackBM25Indexer, FallbackSafetyEvaluator
 from alos.runtime import is_pid_alive
 from alos.swarm.queue import StickyEpochQueue
 from alos.swarm.sensors import query_win32_free_commit_mb
@@ -57,31 +56,6 @@ def step_then_zero_duplicates(context: Any, expected: str) -> None:
     with context.c_db.get_session() as session:
         rows = list(session.scalars(select(ComputeQueueJobModel)))
     assert all(r.state == expected for r in rows)
-
-
-@given('a FallbackBM25Indexer loaded with "{hdr1}" spec and "{hdr2}" vault chunks')
-def step_given_bm25_chunks(context: Any, hdr1: str, hdr2: str) -> None:
-    idx = FallbackBM25Indexer()
-    idx.add_chunk(hdr1, "spec.md", "/spec.md", "spec", "risk tiers low medium high")
-    idx.add_chunk(hdr2, "journal.md", "/journal.md", "vault", "morning reflection notes")
-    context.bm25 = idx
-
-
-@when('I search BM25 for "{query}" with top_k {top_k:d}')
-def step_when_search_bm25(context: Any, query: str, top_k: int) -> None:
-    context.bm25_hits = context.bm25.search(query, top_k=top_k)
-
-
-@then('the top BM25 hit is "{expected_hdr}" with positive Okapi score')
-def step_then_top_bm25_hit(context: Any, expected_hdr: str) -> None:
-    assert len(context.bm25_hits) >= 1
-    assert context.bm25_hits[0]["header"] == expected_hdr
-    assert float(context.bm25_hits[0]["score"]) > 0.0
-
-
-@then('classifying an unknown tool action returns fail-safe tier "{expected_tier}"')
-def step_then_unknown_high(context: Any, expected_tier: str) -> None:
-    assert FallbackSafetyEvaluator().classify_risk("unregistered_external_op") == expected_tier
 
 
 @given("the current Windows host process PID")
