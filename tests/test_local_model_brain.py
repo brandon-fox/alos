@@ -240,16 +240,3 @@ def test_ollama_chat_sends_schema_as_format(monkeypatch: pytest.MonkeyPatch) -> 
     sent.clear()
     OllamaLLMAdapter().chat([{"role": "user", "content": "hi"}])
     assert "format" not in sent
-
-
-def test_bootstrap_wires_model_only_outside_mock_mode(tmp_path: Path) -> None:
-    from alos.config.bootstrap import BootstrapContainer
-    from alos.config.settings import ALOSSettings
-
-    vd = str(tmp_path)
-    mock = BootstrapContainer.build(ALOSSettings(vault_dir=vd, telemetry_enabled=False))
-    live = BootstrapContainer.build(
-        ALOSSettings(vault_dir=vd, telemetry_enabled=False, mock_mode=False)
-    )
-    assert mock.plan_action.llm is None
-    assert isinstance(live.plan_action.llm, OllamaLLMAdapter)

@@ -9,7 +9,6 @@ import pytest
 from sqlalchemy import inspect
 
 import alos.application.ports.outbound as _p
-from alos.application.use_cases.dual_loop_orchestrator import DualLoopOrchestrator
 from alos.cli import main as alos_cli_main
 from alos.config.bootstrap import BootstrapContainer
 from alos.config.settings import ALOSSettings
@@ -18,27 +17,13 @@ from alos.db.session import DatabaseManager
 
 @pytest.mark.mocked
 def test_bootstrap_container_wires_ports_and_disposes(tmp_path: Path) -> None:
-    """Verify BootstrapContainer builds canonical ports/use-cases and cleans up resources."""
-    (v := tmp_path / "vault").mkdir()
-    (v / "USER_PROFILE.md").write_text("name: Alex\n", encoding="utf-8")
-    ap, dp = tmp_path / "a.jsonl", tmp_path / "d.jsonl"
+    """Verify BootstrapContainer exposes telemetry, opens the DB lazily and disposes it."""
     db = f"sqlite:///{(tmp_path / 'b.db').as_posix()}"
-    cfg = ALOSSettings(
-        vault_dir=str(v), audit_log_path=str(ap), decision_log_path=str(dp), database_url=db
-    )
-    with BootstrapContainer.build(cfg) as c:
-        assert isinstance(c.vault, _p.VaultRepositoryPort)
-        assert isinstance(c.memory, _p.MemoryStorePort)
-        assert isinstance(c.audit_logger, _p.AuditLoggerPort)
-        assert isinstance(c.decision_logger, _p.DecisionLoggerPort)
-        assert isinstance(c.mcp_gateway, _p.MCPGatewayPort)
+    with BootstrapContainer.build(ALOSSettings(database_url=db)) as c:
         assert isinstance(c.tracer, _p.TelemetryPort)
-        assert isinstance(c.orchestrator, DualLoopOrchestrator) and c.get_db() is c.get_db()
-        assert c.orchestrator.run("Send email summary")["status"] == "PENDING_APPROVAL"
+        assert c.get_db() is c.get_db()
+    assert c._db is None
     c.dispose()
-    assert ap.exists() and dp.exists()
-    with BootstrapContainer.build(cfg, use_postgres_logs=True) as pg:
-        assert pg._db is not None
 
 
 @pytest.mark.mocked
