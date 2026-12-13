@@ -94,12 +94,10 @@ def test_native_bridge_mocked_dispatch_and_db_lifecycle(
     """FR-010: Verify native bridge dispatches to _NATIVE_MODULE when present & DB rollback/drop."""
     fake_mod = SimpleNamespace(
         FastSafetyEvaluator=lambda: "native_safety",
-        FastAuditJournalWriter=lambda p: f"native_journal:{p}",
         FastBM25Indexer=lambda k1, b: ("native_bm25", k1, b),
     )
     monkeypatch.setattr(bridge, "_NATIVE_MODULE", fake_mod)
     assert bridge.get_safety_evaluator() == "native_safety"
-    assert bridge.get_journal_writer("a.jsonl") == "native_journal:a.jsonl"
     assert bridge.get_bm25_indexer(1.2, 0.5) == ("native_bm25", 1.2, 0.5)
 
     # DatabaseManager rollback on exception + drop_all_tables + runtime probe failure

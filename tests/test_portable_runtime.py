@@ -282,28 +282,11 @@ def test_backlog_bug_regressions_ensure_tier_fail_batch_cli_and_jobs(
     assert tick.job_id == "bad-tier-1"
 
 
-def test_default_logger_path_resolution_and_cli_subcommands(
+def test_cli_speckit_list_subcommands(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Verify ALOS_HOME and cwd fallback paths on loggers plus CLI speckit subcommands."""
-    from alos.logs.decision_log import DecisionLogger
-
-    # 1. ALOS_HOME fallback when explicit env log paths are unset
-    monkeypatch.delenv("ALOS_AUDIT_LOG_PATH", raising=False)
-    monkeypatch.delenv("ALOS_DECISION_LOG_PATH", raising=False)
-    home_dir = tmp_path / "home_fallback"
-    monkeypatch.setenv("ALOS_HOME", str(home_dir))
-    dec_h = DecisionLogger()
-    assert Path(dec_h.log_file_path).parent == home_dir / "logs"
-
-    # 2. CWD fallback when ALOS_HOME is also unset
-    cwd_dir = tmp_path / "cwd_fallback"
-    cwd_dir.mkdir()
-    monkeypatch.delenv("ALOS_HOME", raising=False)
-    monkeypatch.chdir(cwd_dir)
-    assert Path(DecisionLogger().log_file_path) == cwd_dir / "logs" / "decision_log.jsonl"
-
-    # 3. Unified CLI speckit list subcommands
+    """Verify the CLI speckit list subcommands exit cleanly."""
+    monkeypatch.chdir(tmp_path)
     for cli_args in (
         ["speckit", "lifecycle", "--action", "list"],
         ["speckit", "archive", "--list"],

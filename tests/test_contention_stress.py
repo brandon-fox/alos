@@ -21,8 +21,6 @@ from sqlalchemy import select
 
 from alos.db.models import ComputeQueueJobModel
 from alos.db.session import DatabaseManager
-from alos.domain.models.evaluation import RiskLevel
-from alos.logs.decision_log import DecisionLogger
 from alos.logs.telemetry import TelemetryTracer
 from alos.runtime import (
     DaemonAlreadyRunningError,
@@ -30,7 +28,6 @@ from alos.runtime import (
     SingleInstanceLock,
     allocate_free_port,
 )
-from alos.schemas.actions import WebSearchQuery
 from alos.swarm import sandbox
 from alos.swarm.governor import (
     ContainerPauser,
@@ -336,32 +333,16 @@ def test_single_instance_lock_thread_and_subprocess_race_storms(tmp_path: Path) 
     assert codes.count(3) == 2
 
 
-def test_decision_heartbeat_and_tracer_concurrency(tmp_path: Path) -> None:
-    """FR-007/FR-008: Concurrent decision appends, heartbeats and spans never tear."""
-    decision_file = tmp_path / "logs" / "decision_storm.jsonl"
+def test_heartbeat_and_tracer_concurrency(tmp_path: Path) -> None:
+    """FR-007/FR-008: Concurrent heartbeats and telemetry spans never tear."""
     health_file = tmp_path / "run" / "health.json"
 
-    decision_logger = DecisionLogger(log_file_path=str(decision_file))
     heartbeat = HealthHeartbeat(health_file)
     tracer = TelemetryTracer()
-    action = WebSearchQuery(query="concurrency test", description="verify thread safety")
-    large_blob = "X" * 4096
 
     def thread_worker(tid: int) -> None:
         for idx in range(25):
             with tracer.span(f"op-{tid}-{idx}", tags={"tid": tid}):
-                decision_logger.log_decision(
-                    trigger=f"trig-{tid}-{idx}",
-                    action=action,
-                    risk_level=RiskLevel.LOW,
-                    decision="APPROVED",
-                    rationale=large_blob,
-                    constitution_articles_checked=["I"],
-                    preferences_checked=[],
-                    corrections_checked=[],
-                    alternatives_considered=[],
-                    self_correction_rounds=0,
-                )
                 heartbeat.write("running", "WARM_ACTIVE", "fast_coder")
                 tracer.record_metric("iter_ms", float(idx))
 
@@ -369,12 +350,6 @@ def test_decision_heartbeat_and_tracer_concurrency(tmp_path: Path) -> None:
         futs = [pool.submit(thread_worker, t) for t in range(8)]
         for f in as_completed(futs):
             f.result()
-
-    decision_lines = decision_file.read_text(encoding="utf-8").splitlines()
-    assert len(decision_lines) == 8 * 25
-    parsed_decisions = [json.loads(line) for line in decision_lines]
-    decision_ids = [d["decision_id"] for d in parsed_decisions]
-    assert len(set(decision_ids)) == 200, "Duplicate decision_id generated under thread race!"
 
     spans = tracer.get_spans()
     span_ids = [s.span_id for s in spans]

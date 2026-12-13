@@ -9,7 +9,6 @@ import logging
 
 from alos.native.bridge import (
     get_bm25_indexer,
-    get_journal_writer,
     get_safety_evaluator,
 )
 
@@ -29,6 +28,5 @@ except ImportError:
 __all__ = [
     "HAS_NATIVE_EXTENSION",
     "get_bm25_indexer",
-    "get_journal_writer",
     "get_safety_evaluator",
 ]

@@ -5,7 +5,6 @@ from __future__ import annotations
 from contextlib import AbstractContextManager
 from typing import Any, Protocol, runtime_checkable
 
-import alos.domain.models.audit as aud
 import alos.domain.models.speckit as spk
 from alos.domain.inference import ModelCall as _Call
 from alos.domain.models.chat import ChatReply as _Reply
@@ -63,14 +62,6 @@ class ChatModelPort(Protocol):
         schema: _Map | None = None,
     ) -> _Reply:
         """Return the assistant's answer as a ChatReply, whatever the vendor payload was."""
-
-
-@runtime_checkable
-class DecisionLoggerPort(Protocol):
-    """Driven port for immutable Constitution DecisionRecord persistence."""
-
-    def log_decision_record(self, record: aud.DecisionRecord) -> _Map:
-        """Persist an immutable DecisionRecord and return serialized record data."""
 
 
 @runtime_checkable

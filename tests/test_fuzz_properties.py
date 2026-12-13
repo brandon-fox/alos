@@ -16,11 +16,8 @@ from hypothesis import strategies as st
 
 from alos.core.config import ALOSConfig
 from alos.domain.inference import JobResult
-from alos.domain.models.evaluation import RiskLevel
-from alos.logs.decision_log import DecisionLogger
 from alos.native import HAS_NATIVE_EXTENSION
 from alos.native.fallback import (
-    FallbackAuditJournalWriter,
     FallbackBM25Indexer,
     FallbackSafetyEvaluator,
 )
@@ -71,30 +68,6 @@ def test_fuzz_pydantic_action_schemas_and_config_roundtrip(
 
     cfg = ALOSConfig(vault_dir=title, mock_mode=True)
     assert cfg.to_dict()["vault_dir"] == title
-
-
-@given(step=SAFE_TEXT, reason=SAFE_TEXT, blob=SAFE_TEXT)
-def test_fuzz_decision_jsonl_serialization(
-    tmp_path: Path, step: str, reason: str, blob: str
-) -> None:
-    """FR-011: Arbitrary newlines, quotes, and Unicode serialize into strictly 1 JSONL line."""
-    dec_path = tmp_path / "fuzz_dec.jsonl"
-    dec = DecisionLogger(log_file_path=str(dec_path))
-
-    dec.log_decision(
-        trigger=step or "t",
-        action=WebSearchQuery(query=blob),
-        risk_level=RiskLevel.LOW,
-        decision="APPROVED",
-        rationale=reason,
-        constitution_articles_checked=["I"],
-        preferences_checked=[blob],
-        corrections_checked=[],
-        alternatives_considered=[],
-        self_correction_rounds=0,
-    )
-    d_lines = dec_path.read_text(encoding="utf-8").splitlines()
-    assert len(d_lines) >= 1 and json.loads(d_lines[-1])["rationale"] == reason
 
 
 @given(
@@ -242,9 +215,3 @@ def test_differential_python_fallback_vs_native_contracts(
         assert rs_safe.classify_risk(action_type) == py_risk
         assert dict(rs_safe.validate_calendar_preferences(action_type, ts, prefs)) == py_cal
         assert dict(rs_safe.validate_corrections(query, corrs)) == py_corr
-
-        j_py = tmp_path / "j_py.jsonl"
-        j_rs = tmp_path / "j_rs.jsonl"
-        assert FallbackAuditJournalWriter(str(j_py)).append_record('{"ok":1}') is True
-        assert alos_native.FastAuditJournalWriter(str(j_rs)).append_record('{"ok":1}') is True
-        assert j_py.read_text(encoding="utf-8") == j_rs.read_text(encoding="utf-8")

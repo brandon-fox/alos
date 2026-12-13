@@ -7,7 +7,6 @@ from typing import Any
 from alos.domain.models.evaluation import RiskLevel
 from alos.native.bridge import (
     get_bm25_indexer,
-    get_journal_writer,
     get_safety_evaluator,
 )
 
@@ -40,6 +39,5 @@ class NativeSafetyAcceleratorAdapter:
 __all__ = [
     "NativeSafetyAcceleratorAdapter",
     "get_bm25_indexer",
-    "get_journal_writer",
     "get_safety_evaluator",
 ]
