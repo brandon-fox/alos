@@ -25,8 +25,8 @@ This skill provides reference guidelines for maintaining, auditing, and optimizi
    - All post-merge analysis tasks (SonarCloud scan, changelog generation, complexity scanning, coverage gap analysis, docstring audits, spec gap analysis, tech debt harvesting, and type coverage reports) are consolidated in `.github/workflows/post-merge-pipeline.yml`.
 
 4. **In-Place Bot Review PR Comments**:
-   - `Spec Review Bot` (`spec-analyzer-bot.yml`) and `AI Code Review Bot` (`code-review-bot.yml`) post structured Markdown feedback on PRs.
-   - Both bots look for unique HTML comment markers (`<!-- spec-analyzer-bot-comment -->` and `<!-- ai-code-review-bot-comment -->`) and update existing comments in-place instead of creating duplicate comments on subsequent commits.
+   - The SpecKit digest step in `quality-gate.yml` posts structured Markdown feedback on PRs that touch specs.
+   - It looks for the `<!-- spec-analyzer-bot-comment -->` marker and updates its comment in place instead of creating duplicates on later commits.
 
 ## Maintenance Checklist
 
