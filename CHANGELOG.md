@@ -3,6 +3,17 @@
 ## Unreleased
 
 ### ✨ Features
+- chore(ci): bump the github-actions group with 6 updates (#363) (0f8a6dd)
+- chore(deps): bump walkdir from 2.5.1 to 3.1.0 in /crates/alos_native (#362) (fd6e974)
+- chore(deps): bump the minor-and-patch group with 10 updates (#361) (c7122c4)
+- feat(evals): per-job verdicts for queue replay (spec 041 T008) (#315) (d5a6ec8)
+- feat(tracing): OTel GenAI span sink for model calls (spec 042 T006) (#314) (5c150fa)
+- feat(tracing): model trace port and decorators (spec 042 T002) (#313) (c240748)
+- feat(swarm): route swarm inference through ports (spec 029, 2/2) (#292) (7aa4ff9)
+- feat(llm): swarm Ollama adapter behind ports (spec 029, 1/2) (#291) (67786db)
+- feat(swarm): risk classifier and API publisher for the build executor (#286) (9aa1653)
+- feat(swarm): code feeder refills the queue daemon (spec 029 stage 3) (#279) (7fc8bd6)
+- feat(brain): local embeddings, feeder 1 vault index, model-backed planner (spec 040) (#277) (c84dee9)
 - feat(config,cli): add BootstrapContainer and inbound db/health CLI (PR-13a) (#248) (1c0c67e)
 - chore(deps): bump the minor-and-patch group across 1 directory with 5 updates (#260) (a214413)
 - feat(swarm): triage and candidates for the build executor (#256) (6109864)
@@ -57,6 +68,19 @@
 - feat(vault): implement local Obsidian memory vault and reference documentation (7ab211b)
 
 ### 🐛 Fixes
+- chore(ci): bump the github-actions group with 6 updates (#363) (0f8a6dd)
+- chore(deps): bump walkdir from 2.5.1 to 3.1.0 in /crates/alos_native (#362) (fd6e974)
+- chore(deps): bump the minor-and-patch group with 10 updates (#361) (c7122c4)
+- fix(feeder): number lines, record head, chunk long files in code feeder (#312) (6a840da)
+- fix(build): send git apply stdin as bytes so Windows keeps LF patches (#310) (27d9e11)
+- fix(queue): size num_ctx so long prompts leave room for the answer (#299) (04995d2)
+- fix(runtime): load <ALOS_HOME>/alos.env at CLI startup (#297) (17365c7)
+- fix(governor): architect tier floors at gemma4:12b (#298) (7025ee6)
+- fix(tests): drop lease claim before requeue in contention storm (#296) (b8be484)
+- fix(brain): honor ALOS_OLLAMA_* env, require planner action_type, break import cycles (#295) (3694172)
+- fix(swarm): docstrings for code_feeder CLI helpers so main passes ruff D (#294) (051ee8e)
+- fix(ports): ChatModelPort returns ChatReply, one contract suite per port (spec 036) (#289) (da3ee67)
+- fix(planner): single composition root so alos ask uses the spec 040 planner (#282) (1f08099)
 - chore(ci): bump the github-actions group with 5 updates (#259) (3fe4403)
 - chore(deps): bump the minor-and-patch group across 1 directory with 5 updates (#260) (a214413)
 - fix(swarm): narrow the risky triage label and list tracked files in build prompts (#257) (8f2b4ad)
@@ -81,6 +105,12 @@
 - fix(ci): add pyadr to optional dev dependencies (a0cfbf9)
 
 ### 🔧 Chores
+- chore(ci): bump the github-actions group with 6 updates (#363) (0f8a6dd)
+- chore(deps): bump walkdir from 2.5.1 to 3.1.0 in /crates/alos_native (#362) (fd6e974)
+- chore(deps): bump the minor-and-patch group with 10 updates (#361) (c7122c4)
+- chore(lint): enforce Google-style PEP 257 docstrings with ruff D rules (#284) (8dd9623)
+- chore(deps): bump yanked serde 1.0.229 to 1.0.230 (#287) (8d48e6d)
+- chore: add pre-commit hygiene gate for paths, hostnames, and emails (#273) (cb46db0)
 - chore(tests): automated coverage gap test stubs (#202) (ec78fdf)
 - chore(deps): bump types-pyyaml from 6.0.12.20261113 to 6.0.12.20261206 (#267) (43c5e99)
 - chore: sanitize author metadata, workstation path, and test emails (#269) (0592261)
