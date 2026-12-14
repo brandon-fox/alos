@@ -19,7 +19,6 @@ REQUIRED_WORKFLOWS = [
     "auto-merge.yml",
     "post-merge-pipeline.yml",
     "security-compliance.yml",
-    "release-packaging.yml",
 ]
 
 RETIRED_PR_SPRAWL_WORKFLOWS = [
@@ -28,6 +27,10 @@ RETIRED_PR_SPRAWL_WORKFLOWS = [
     "pr-title-lint.yml",
     "rust-ci.yml",
     "sandbox-ci.yml",
+    "release-packaging.yml",
+    "spec-analyzer-bot.yml",
+    "code-review-bot.yml",
+    "scheduled-matrix-test.yml",
 ]
 
 
@@ -103,15 +106,12 @@ def test_consolidated_quality_gate_lanes_and_merge_gate() -> None:
 
 
 @pytest.mark.meta
-def test_security_compliance_and_release_packaging_jobs() -> None:
-    """Verify security-compliance.yml and release-packaging.yml retain required jobs."""
+def test_security_compliance_jobs() -> None:
+    """Verify security-compliance.yml retains required jobs."""
     sec_jobs = yaml.safe_load((WORKFLOWS_DIR / "security-compliance.yml").read_text("utf-8"))[
         "jobs"
     ]
     assert {"gitleaks-scan", "scorecard-analysis", "codeql-analysis"} <= set(sec_jobs)
-
-    rel_jobs = yaml.safe_load((WORKFLOWS_DIR / "release-packaging.yml").read_text("utf-8"))["jobs"]
-    assert rel_jobs, "release-packaging.yml must define packaging jobs"
 
 
 @pytest.mark.meta
