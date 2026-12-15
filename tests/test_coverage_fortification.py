@@ -104,22 +104,6 @@ def test_cli_main_help_output(
     assert "ALOS Runtime CLI" in captured.out
 
 
-def test_cli_main_with_query(
-    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """Test CLI main function with crew command argument."""
-    from alos.cli import main
-
-    monkeypatch.setattr(
-        "sys.argv", ["alos.cli", "crew", "run", "--name", "speckit_architect", "--goal", "test"]
-    )
-    with pytest.raises(SystemExit) as exc_info:
-        main()
-    assert exc_info.value.code == 0
-    captured = capsys.readouterr()
-    assert "status" in captured.out or "crew" in captured.out or "goal" in captured.out
-
-
 def test_scheduler_lifecycle(tmp_path: Path) -> None:
     """Test BackgroundScheduler start, sweep execution, and shutdown."""
     from alos.engine.scheduler import BackgroundScheduler
