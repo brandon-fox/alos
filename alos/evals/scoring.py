@@ -25,6 +25,9 @@ BUILT = {"built", "partial", "verified", "implemented"}
 NOTHING = re.compile(r"\b(none|nothing found|no (?:findings|issues|bugs|problems))\b", re.I)
 PY_BLOCK = re.compile(r"```(?:python|py)?\n(.*?)```", re.S)
 MAX_FAILED_SHARE = 0.2
+FENCE_LOOKAHEAD = 3
+# The feeder numbers rows as ``NNNNN| code``; answers often quote a row with its number.
+NUMBERED_ROW = re.compile(r"^\s*\d+\|\s?")
 PASSING_STATUS = {"passed", "succeeded", "ok"}
 
 
@@ -58,13 +61,28 @@ class Citation:
     symbols: tuple[str, ...]
 
 
+def _fenced_quote(rows: list[str], start: int) -> tuple[str, ...]:
+    """First code line of a fenced block opening within ``FENCE_LOOKAHEAD`` rows of ``start``."""
+    for offset, row in enumerate(rows[start : start + FENCE_LOOKAHEAD]):
+        if row.lstrip().startswith("```"):
+            body = rows[start + offset + 1 : start + offset + 1 + FENCE_LOOKAHEAD]
+            code = [r.strip() for r in body if r.strip() and not r.strip().startswith("```")]
+            return (code[0],) if code else ()
+    return ()
+
+
 def citations(answer: str, default_path: str | None) -> list[Citation]:
-    """Every ``path:line`` citation, and ``Line N`` against the job's own file, per answer line."""
+    """Every ``path:line`` citation, and ``Line N`` against the job's own file, per answer line.
+
+    Symbols are the backticked text on the citation's line; a citation with none takes the
+    first line of a fenced block that opens just below it, the shape many answers use.
+    """
     found: list[Citation] = []
-    for text in answer.splitlines():
+    rows = answer.splitlines()
+    for index, text in enumerate(rows):
         symbols = tuple(
             s.strip() for s in TICKED.findall(text) if not CITE_PATH.fullmatch(s.strip())
-        )
+        ) or _fenced_quote(rows, index + 1)
         paths = CITE_PATH.findall(text)
         found += [Citation(p, int(n), symbols) for p, n in paths]
         if default_path and not paths:
@@ -81,7 +99,8 @@ def citation_holds(cite: Citation, read_at_head: ReadAtHead) -> bool:
     if not 1 <= cite.line <= len(lines):
         return False
     window = "\n".join(lines[max(0, cite.line - 3) : cite.line + 2])
-    return any(sym.split("(")[0].strip() in window for sym in cite.symbols)
+    quoted = (NUMBERED_ROW.sub("", sym).split("(")[0].strip() for sym in cite.symbols)
+    return any(q and q in window for q in quoted)
 
 
 def common_failure(job: JobRecord) -> str | None:
