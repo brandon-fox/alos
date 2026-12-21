@@ -458,7 +458,7 @@ jobs:
           uv pip install "$WHEEL_FILE"
           uv run python scripts/run_pytest_clean.py tests/test_rust_native_bridge.py tests/test_rust_native_parity.py tests/test_fuzz_properties.py
       - name: Install precompiled cargo-mutants and cargo-nextest
-        uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+        uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
         with:
           tool: cargo-mutants,cargo-nextest
       - name: Run cargo-mutants
