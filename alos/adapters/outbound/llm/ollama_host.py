@@ -31,6 +31,17 @@ def resolve_base_url() -> str:
     return os.environ.get("ALOS_OLLAMA_BASE_URL") or alias or DEFAULT_BASE_URL
 
 
+def shared_server_enabled() -> bool:
+    """ALOS_OLLAMA_SHARED_SERVER=1: use the base URL's server and start no server of its own."""
+    flag = os.environ.get("ALOS_OLLAMA_SHARED_SERVER", "").strip().lower()
+    return flag in {"1", "true", "yes", "on"}
+
+
+def default_keep_alive() -> str:
+    """How long a model stays loaded after a call: ALOS_OLLAMA_KEEP_ALIVE, else ten minutes."""
+    return os.environ.get("ALOS_OLLAMA_KEEP_ALIVE", "").strip() or "10m"
+
+
 def is_oom_failure(detail: str) -> bool:
     """True when an Ollama error text reports that the model did not fit in memory."""
     low = detail.lower()
@@ -121,13 +132,13 @@ class OllamaHost:
         *,
         options: _M,
         timeout: float,
-        keep_alive: str = "10m",
+        keep_alive: str | None = None,
         schema: _M | None = None,
         think: bool | None = None,
     ) -> JobResult:
         """One non-streamed completion."""
         body: _M = {"model": model, "prompt": prompt, "stream": False}
-        body.update(keep_alive=keep_alive, options=options)
+        body.update(keep_alive=keep_alive or default_keep_alive(), options=options)
         if schema is not None:
             body["format"] = schema
         if think is not None:
@@ -150,9 +161,11 @@ class OllamaHost:
             total_ms=ms("total_duration"),
         )
 
-    def embed(self, model: str, text: str, *, timeout: float, keep_alive: str = "10m") -> JobResult:
+    def embed(
+        self, model: str, text: str, *, timeout: float, keep_alive: str | None = None
+    ) -> JobResult:
         """Embed one text; the result carries the vector size, not the vector."""
-        body = {"model": model, "input": text, "keep_alive": keep_alive}
+        body = {"model": model, "input": text, "keep_alive": keep_alive or default_keep_alive()}
         r = self.call("/api/embed", body, timeout=timeout)
         vectors = r.get("embeddings") or []
         dim = len(vectors[0]) if vectors and isinstance(vectors[0], list) else 0
@@ -173,10 +186,11 @@ class OllamaHost:
         return None
 
     def keep_warm(self, model: str, *, embedding: bool, timeout: float = 5.0) -> None:
-        """Extend the model's lease by ten minutes without generating."""
+        """Extend the model's lease by ``default_keep_alive()`` without generating."""
         key = "input" if embedding else "prompt"
         path = "/api/embed" if embedding else "/api/generate"
-        self.call(path, {"model": model, "keep_alive": "10m", key: ""}, timeout=timeout)
+        body = {"model": model, "keep_alive": default_keep_alive(), key: ""}
+        self.call(path, body, timeout=timeout)
 
     def unload(self, model: str, *, embedding: bool = False, timeout: float = 10.0) -> None:
         """Ask the server to drop ``model`` from memory now."""

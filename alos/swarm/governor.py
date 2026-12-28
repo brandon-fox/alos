@@ -18,9 +18,11 @@ from enum import Enum
 
 from alos.adapters.outbound.llm.ollama_host import (
     OllamaHost,
+    default_keep_alive,
     is_oom_failure,
     serve,
     serve_available,
+    shared_server_enabled,
 )
 from alos.swarm.sensors import (
     SensorProvider,
@@ -96,7 +98,7 @@ class ModelTierSpec:
     slots: int = 4
     num_ctx: int = 8192
     kv_cache_type: str = "q8_0"
-    keep_alive: str = "10m"
+    keep_alive: str = ""  # empty: default_keep_alive(), read when the model is warmed
     fallback_models: tuple[str, ...] = ()
 
 
@@ -351,10 +353,13 @@ class ModelSpinner:
         tiers: Mapping[str, ModelTierSpec] | None = None,
         evict_grace_s: float = 1.2,
         evict_vram_floor_mb: int = 128,
+        shared: bool | None = None,
     ) -> None:
         self.port = port
-        self._managed = OllamaHost.on_port(port)
         self._stock = OllamaHost(stock_host)
+        # Shared mode: one standing server (the base URL) serves every epoch; none is spawned.
+        self.shared = shared_server_enabled() if shared is None else shared
+        self._managed = self._stock if self.shared else OllamaHost.on_port(port)
         self.tiers = dict(tiers or DEFAULT_MODEL_TIERS)
         self.evict_grace_s = evict_grace_s
         self.evict_vram_floor_mb = evict_vram_floor_mb
@@ -403,6 +408,24 @@ class ModelSpinner:
         self._stop_process_tree()
         raise RuntimeError(f"managed Ollama server failed to start on {self.host}")
 
+    def _shared_client(self) -> OllamaHost:
+        try:
+            self._stock.version(timeout=5.0)
+        except (OSError, ValueError) as exc:
+            raise RuntimeError(f"shared Ollama server not answering on {self.host}") from exc
+        return self._stock
+
+    def _serving(self) -> bool:
+        return self.shared or (self._proc is not None and self._proc.poll() is None)
+
+    def _client_for(self, spec: ModelTierSpec) -> OllamaHost:
+        if self.shared:
+            return self._shared_client()
+        if self._needs_server_restart(spec):
+            self._stop_process_tree()
+            return self._spawn_server(spec)
+        return self._managed
+
     def _needs_server_restart(self, spec: ModelTierSpec) -> bool:
         if self._proc is None or self._proc.poll() is not None:
             return True
@@ -422,7 +445,7 @@ class ModelSpinner:
         return client.warm(
             spec.model,
             embedding=is_embedding_model(spec.model, spec.tier),
-            keep_alive=spec.keep_alive,
+            keep_alive=spec.keep_alive or default_keep_alive(),
             num_ctx=spec.num_ctx,
             timeout=60.0,
         )
@@ -488,11 +511,7 @@ class ModelSpinner:
     ) -> tuple[OllamaHost, ModelTierSpec]:
         candidate, fallback_queue = self._prepare_candidates(spec)
         while True:
-            if self._needs_server_restart(candidate):
-                self._stop_process_tree()
-                client = self._spawn_server(candidate)
-            else:
-                client = self._managed
+            client = self._client_for(candidate)
             if not warm_load:
                 return client, candidate
             fail_detail = self._warm_model(client, candidate)
@@ -514,8 +533,7 @@ class ModelSpinner:
         if (
             self._active_spec is not None
             and self._active_spec.tier == tier_name
-            and self._proc is not None
-            and self._proc.poll() is None
+            and self._serving()
         ):
             return self._managed
         if self._active_spec is None:

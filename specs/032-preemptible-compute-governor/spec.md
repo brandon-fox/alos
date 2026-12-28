@@ -24,6 +24,7 @@ The goal is **not** running loops to pin the GPU, but **reliable activation pair
 - **FR-002 (Schmitt-Trigger Hysteresis State Machine)**: `HostGovernor` MUST transition deterministically across `ARMED_IDLE`, `WARM_ACTIVE`, `WARM_LINGER`, `THROTTLED`, `COOLING_CUTOFF`, and `USER_PREEMPTED` using separate trip and recovery thresholds plus cooldown dwell durations to prevent thermal/activity oscillation.
 - **FR-003 (Sub-2-Second Preemption & Orphan Tree Eviction)**: Entering `COOLING_CUTOFF` or `USER_PREEMPTED` MUST signal active workers via cancellation event, pause registered Docker devcontainers (`docker pause`), request `keep_alive=0` model unload on the managed Ollama server, and terminate the entire Windows server process tree (`taskkill /PID /T /F`) if managed VRAM remains above threshold.
 - **FR-004 (Managed Model Epoch Spinner)**: `ModelSpinner` MUST launch ephemeral Ollama instances per `model_tier` (`fast_coder`, `reasoner`, `architect`, `embed`) with tier-specific `OLLAMA_NUM_PARALLEL`, `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0`, and `OLLAMA_MAX_LOADED_MODELS=1`.
+- **FR-004a (Shared Server Mode)**: When `ALOS_OLLAMA_SHARED_SERVER` is set, `ModelSpinner` MUST NOT launch its own Ollama server; it MUST warm, refresh and unload models on the server named by `ALOS_OLLAMA_BASE_URL`, and fail the epoch when that server does not answer. The model lease sent on every warm-up, generation, embedding and refresh MUST come from `ALOS_OLLAMA_KEEP_ALIVE` (default `10m`). The server's own flags (`OLLAMA_MAX_LOADED_MODELS`, flash attention, KV cache type) are then the host's to set.
 - **FR-005 (Warm Linger Keep-Alive)**: When the queue empties while the gate remains open and cool, `HostGovernor` MUST enter `WARM_LINGER` for a configurable window (default `600s`) so arriving jobs execute with 0ms cold-load delay, then evict VRAM upon linger expiry.
 - **FR-006 (Sticky Model-Epoch Queue Leasing)**: `StickyEpochQueue` MUST persist jobs in `alos.db` (`PostgreSQL` `FOR UPDATE SKIP LOCKED` with `SQLite` transactional fallback), boosting effective priority for jobs matching `active_tier` up to a maximum epoch duration (`max_epoch_s`) to eliminate single-GPU weight-swap thrashing while preventing starvation.
 - **FR-007 (Resumable Preemption Handoff)**: Preempted leases MUST transition to `preempted` while preserving `checkpoint_ns` (LangGraph `thread_id`) and NOT incrementing failure retry counts, allowing seamless resumption when the gate reopens.
@@ -71,4 +72,15 @@ Feature: Preemptible Host Governor and Sticky Epoch Queue
     When the job is preempted by user activity
     Then its state becomes "preempted" with attempts unchanged and checkpoint "lg-thread-42" preserved
     And it is leased first when the gate reopens
-```
+
+  Scenario: Shared server mode warms models without a second server
+    Given ALOS_OLLAMA_SHARED_SERVER is "1" and the base URL's server answers
+    When the spinner warms the "fast_coder" tier
+    Then no Ollama server process is started
+    And the model is warmed on the base URL's server with the ALOS_OLLAMA_KEEP_ALIVE lease
+
+  Scenario: Shared server mode fails the epoch when the server is down
+    Given ALOS_OLLAMA_SHARED_SERVER is "1" and the base URL's server does not answer
+    When the spinner warms a tier
+    Then the epoch fails with an error naming the server
+    And no Ollama server process is started```

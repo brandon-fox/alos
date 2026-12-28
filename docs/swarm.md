@@ -26,6 +26,8 @@ The last line printed is a one-line JSON summary. The exit code is 0 only when t
 | --- | --- | --- |
 | `ALOS_SWARM_HOME` | `~/swarm` | Holds `ledger.jsonl` and an optional `roster.json` override |
 | `ALOS_SWARM_OLLAMA` | `http://127.0.0.1:11434` | The normal Ollama server, used for serial phases |
+| `ALOS_OLLAMA_SHARED_SERVER` | off | `1`: the daemon warms models on the base URL's server and starts no server of its own on `:11435` |
+| `ALOS_OLLAMA_KEEP_ALIVE` | `10m` | How long a model stays loaded after each call, warm-up or lease refresh |
 | `--force` | off | Skip the GPU contention gate |
 
 ## The roster
