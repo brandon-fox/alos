@@ -290,7 +290,7 @@ def test_backlog_bug_regressions_ensure_tier_fail_batch_cli_and_jobs(
 def test_default_logger_path_resolution_and_cli_subcommands(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Verify ALOS_HOME and cwd fallback paths on loggers plus CLI speckit/crew subcommands."""
+    """Verify ALOS_HOME and cwd fallback paths on loggers plus CLI speckit subcommands."""
     from alos.logs.decision_log import DecisionLogger
     from alos.logs.system_audit import SystemAuditLogger
 
@@ -312,12 +312,10 @@ def test_default_logger_path_resolution_and_cli_subcommands(
     assert Path(SystemAuditLogger().log_file_path) == cwd_dir / "logs" / "system_audit.jsonl"
     assert Path(DecisionLogger().log_file_path) == cwd_dir / "logs" / "decision_log.jsonl"
 
-    # 3. Unified CLI speckit list & crew subcommands
+    # 3. Unified CLI speckit list subcommands
     for cli_args in (
         ["speckit", "lifecycle", "--action", "list"],
         ["speckit", "archive", "--list"],
-        ["crew", "run", "--name", "code_quality", "--goal", "alos/cli.py"],
-        ["crew", "run", "--name", "obsidian_graph"],
     ):
         with pytest.raises(SystemExit) as exc:
             alos_cli_main(cli_args)

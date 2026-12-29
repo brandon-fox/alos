@@ -1,4 +1,4 @@
-"""Unified production CLI entry point for ALOS runtime, compute governor, crews, and SpecKit."""
+"""Unified production CLI entry point for ALOS runtime, compute governor, and SpecKit."""
 
 from __future__ import annotations
 
@@ -178,19 +178,6 @@ def _build_main_parser(config: ALOSConfig) -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="subcommand")
 
-    crew_parser = subparsers.add_parser("crew", help="CrewAI agent orchestration commands")
-    crew_subparsers = crew_parser.add_subparsers(dest="crew_action")
-    run_parser = crew_subparsers.add_parser("run", help="Run a local CrewAI agent crew")
-    run_parser.add_argument(
-        "--name",
-        required=True,
-        choices=["speckit_architect", "code_quality", "obsidian_graph"],
-        help="Name of crew to run",
-    )
-    run_parser.add_argument(
-        "--goal", default="Standard crew execution task", help="Goal or focus area for the crew"
-    )
-
     speckit_parser = subparsers.add_parser(
         "speckit", help="SpecKit lifecycle and archiving commands"
     )
@@ -225,28 +212,10 @@ def _print_banner() -> None:
     print("ALOS Runtime CLI v0.1.0")
     print("Usage: alos bootstrap | doctor | status | enqueue | tick | daemon | ledger")
     print("Usage: alos ask 'Plan my schedule for today'")
-    print("Usage: alos crew run --name speckit_architect --goal 'Add user RAG'")
-
-
-def _run_crew_command(args: argparse.Namespace) -> None:
-    if args.name == "speckit_architect":
-        from alos.crews.crews.speckit_architect_crew import SpecKitArchitectCrew
-
-        res = SpecKitArchitectCrew().run(goal=args.goal)
-    elif args.name == "code_quality":
-        from alos.crews.crews.code_quality_crew import CodeQualityCrew
-
-        res = CodeQualityCrew().run(target_module=args.goal)
-    else:
-        from alos.crews.crews.obsidian_graph_crew import ObsidianGraphSynthesizerCrew
-
-        res = ObsidianGraphSynthesizerCrew().run(vault_dir="vault")
-    print(json.dumps(res, indent=2))
-    sys.exit(0)
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Main CLI entry point supporting unified runtime, governor, crew, and SpecKit commands."""
+    """Main CLI entry point supporting unified runtime, governor, and SpecKit commands."""
     raw = list(sys.argv[1:] if argv is None else argv)
     if not raw:
         _print_banner()
@@ -259,7 +228,7 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(governor_main(delegated))
 
     # Backward-compatible shorthand: `alos "Plan my morning"` maps to `alos ask "Plan my morning"`
-    known_roots = {"crew", "speckit", "ask", "observability", "db", "health", "-h", "--help"}
+    known_roots = {"speckit", "ask", "observability", "db", "health", "-h", "--help"}
     if raw[0] not in known_roots and not raw[0].startswith("-"):
         raw = ["ask", *raw]
 
@@ -283,9 +252,6 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.subcommand == "observability":
         _handle_observability(args, config)
-
-    if args.subcommand == "crew" and args.crew_action == "run":
-        _run_crew_command(args)
 
     from alos.core.graph import ALOSStateGraph
 
